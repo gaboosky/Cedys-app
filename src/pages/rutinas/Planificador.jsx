@@ -37,6 +37,8 @@ const esMetodo = (e) => /\(m[ée]todo\)\s*$/i.test(e?.ejercicio || '');
 const nombreMetodo = (e) => (e.ejercicio || '').replace(/\s*\(m[ée]todo\)\s*$/i, '').trim();
 const limpiarNombreDia = (n) => String(n || '').replace(/^d[ií]a\s*\d+\s*[:.-]\s*/i, '').trim();
 const nombreDia = (orden, nombre) => `Día ${orden + 1}: ${nombre}`;
+// Nombre de la rutina sin los nombres de alumnos que se le agregaban a las copias ("Full body · Ana · Pedro" → "Full body")
+const nombreBase = (n) => String(n || '').split(' · ')[0].trim();
 const vacio = (v) => v === null || v === undefined || String(v).trim() === '' || String(v).trim() === '-';
 
 function prescripcion(e) {
@@ -74,6 +76,7 @@ const copiaEjercicio = (e, diaId, inc = 0) => ({
   descanso: e.descanso,
   referencia_url: e.referencia_url,
   notas: e.notas,
+  fuera_bloque: !!e.fuera_bloque,
 });
 
 // Copia una rutina completa (semanas, días y ejercicios). Devuelve la rutina nueva.
@@ -227,7 +230,13 @@ function Lista() {
             <p className="text-white/50 text-xs font-semibold uppercase tracking-wider mb-1">{g.t}</p>
             {g.d && <p className="text-white/35 text-[11px] mb-2">{g.d}</p>}
             <div className="flex flex-col gap-2">
-              {[...g.l].sort(porNombre).map((r) => (
+              {[...g.l]
+                .sort(
+                  g.t === 'Rutinas de alumnos'
+                    ? (a, b) => (dueno(a.id)?.nombre || '').localeCompare(dueno(b.id)?.nombre || '', 'es')
+                    : porNombre
+                )
+                .map((r) => (
                 <Fila key={r.id} r={r} />
               ))}
             </div>
@@ -598,6 +607,7 @@ function Editor({ rutinaId }) {
       descanso: form.descanso || null,
       referencia_url: form.referencia_url || null,
       notas: form.notas || null,
+      fuera_bloque: !form.esMetodo && !!form.fuera_bloque,
     };
     await ejecutar(async () => {
       if (form.id) {
@@ -793,7 +803,21 @@ function Editor({ rutinaId }) {
             {FASES.map((f) => {
               const lista = ejDe(dia.id, f.key);
               let enBloque = false;
+              let hayBloque = false;
               let n = 0;
+              const nuevoEj = (extra = {}) =>
+                setEditando({
+                  seccion: f.key,
+                  ejercicio: '',
+                  series: f.key === 'trabajo' ? '3' : '',
+                  repeticiones: '',
+                  rir: '',
+                  peso_referencia: '',
+                  descanso: f.key === 'trabajo' ? '90' : '',
+                  referencia_url: '',
+                  notas: '',
+                  ...extra,
+                });
               return (
                 <div key={f.key} className={`bg-white/[0.03] border ${f.borde} rounded-2xl p-3`}>
                   <div className="flex items-center justify-between mb-2">
@@ -803,7 +827,11 @@ function Editor({ rutinaId }) {
                   <div className="flex flex-col gap-1.5">
                     {lista.map((e, i) => {
                       const metodo = esMetodo(e);
-                      if (metodo) enBloque = true;
+                      const trasBloque = hayBloque;
+                      if (metodo) {
+                        enBloque = true;
+                        hayBloque = true;
+                      } else if (e.fuera_bloque) enBloque = false;
                       if (!metodo) n += 1;
                       return (
                         <div
@@ -818,7 +846,7 @@ function Editor({ rutinaId }) {
                         >
                           <button
                             onClick={() =>
-                              setEditando({ ...e, nombreOriginal: e.ejercicio, esMetodo: metodo })
+                              setEditando({ ...e, nombreOriginal: e.ejercicio, esMetodo: metodo, trasBloque })
                             }
                             className="flex-1 min-w-0 text-left"
                           >
@@ -871,50 +899,58 @@ function Editor({ rutinaId }) {
                       );
                     })}
                   </div>
-                  <div className="flex gap-2 mt-2">
+                  <div className="flex flex-wrap gap-2 mt-2">
                     <button
-                      onClick={() =>
-                        setEditando({
-                          seccion: f.key,
-                          ejercicio: '',
-                          series: f.key === 'trabajo' ? '3' : '',
-                          repeticiones: '',
-                          rir: '',
-                          peso_referencia: '',
-                          descanso: f.key === 'trabajo' ? '90' : '',
-                          referencia_url: '',
-                          notas: '',
-                        })
-                      }
+                      onClick={() => nuevoEj(enBloque ? { trasBloque: true } : hayBloque ? { trasBloque: true, fuera_bloque: true } : {})}
                       className="flex-1 flex items-center justify-center gap-1 border border-dashed border-white/15 text-white/70 rounded-lg py-2 text-xs"
                     >
                       <Plus size={13} /> {enBloque ? 'Ejercicio al bloque' : 'Ejercicio'}
                     </button>
-                    {f.key === 'cierre' && (
+                    {enBloque && (
                       <button
-                        onClick={() =>
-                          setEditando({
-                            seccion: 'cierre',
-                            esMetodo: true,
-                            ejercicio: 'TABATA (método)',
-                            series: '3',
-                            repeticiones: "20''",
-                            rir: "10''",
-                            descanso: "1'",
-                            notas: 'Tiempo de trabajo / descanso del método',
-                          })
-                        }
-                        className="flex items-center justify-center gap-1 border border-dashed border-orange-300/30 text-orange-200/80 rounded-lg px-3 py-2 text-xs"
+                        onClick={() => nuevoEj({ trasBloque: true, fuera_bloque: true })}
+                        className="flex items-center justify-center gap-1 border border-dashed border-white/15 text-white/60 rounded-lg px-3 py-2 text-xs"
                       >
-                        <Timer size={13} /> Bloque TABATA
+                        <Plus size={13} /> Fuera del bloque
                       </button>
                     )}
+                    <button
+                      onClick={() =>
+                        setEditando(
+                          f.key === 'cierre'
+                            ? {
+                                seccion: 'cierre',
+                                esMetodo: true,
+                                ejercicio: 'TABATA (método)',
+                                series: '3',
+                                repeticiones: "20''",
+                                rir: "10''",
+                                descanso: "1'",
+                                notas: 'Tiempo de trabajo / descanso del método',
+                              }
+                            : {
+                                seccion: f.key,
+                                esMetodo: true,
+                                ejercicio: 'Circuito (método)',
+                                series: f.key === 'calentamiento' ? '2' : '3',
+                                repeticiones: '',
+                                rir: '',
+                                descanso: '',
+                                notas: '',
+                              }
+                        )
+                      }
+                      className="flex items-center justify-center gap-1 border border-dashed border-orange-300/30 text-orange-200/80 rounded-lg px-3 py-2 text-xs"
+                    >
+                      <Timer size={13} /> {f.key === 'cierre' ? 'Bloque TABATA' : 'Bloque / circuito'}
+                    </button>
                   </div>
                 </div>
               );
             })}
             <p className="text-white/30 text-[11px] text-center">
-              En Término, los ejercicios que van debajo de un bloque (TABATA u otro) forman parte de ese bloque.
+              Los ejercicios que van debajo de un bloque (circuito, TABATA, etc.) forman parte de ese bloque y el alumno
+              los ve juntos. Usa "Fuera del bloque" para seguir con ejercicios sueltos.
             </p>
           </div>
         )}
@@ -974,22 +1010,25 @@ function Editor({ rutinaId }) {
           duenoRutina={duenoRutina}
           usuarios={usuarios}
           onCerrar={() => setPanel(null)}
-          onAsignar={async (alumno, copiar) => {
-            let destino = rutinaId;
-            if (copiar) {
-              const n = await copiarRutina(rutinaId, `${rutina.nombre} · ${alumno.nombre.split(' ')[0]}`);
-              destino = n.id;
+          onAsignar={async (alumnos, copiar) => {
+            for (const alumno of alumnos) {
+              let destino = rutinaId;
+              // La copia lleva el mismo nombre de la rutina: el alumno solo ve "Full body", no los demás nombres
+              if (copiar) destino = (await copiarRutina(rutinaId, nombreBase(rutina.nombre))).id;
+              await asignarRutina(alumno.id, destino);
             }
-            await asignarRutina(alumno.id, destino);
             await recargarRutinas();
             setPanel(null);
+            const nombres = alumnos.map((a) => a.nombre.split(' ')[0]).join(', ');
             setAviso({
               ok: true,
-              mensaje: copiar
-                ? `Se creó una copia para ${alumno.nombre} y ya la ve en su app.`
-                : `Asignada a ${alumno.nombre}. Ya la ve en su app.`,
+              mensaje:
+                alumnos.length === 1
+                  ? copiar
+                    ? `Se creó una copia para ${alumnos[0].nombre} y ya la ve en su app.`
+                    : `Asignada a ${alumnos[0].nombre}. Ya la ve en su app.`
+                  : `Asignada a ${alumnos.length} alumnos (${nombres}). Cada uno tiene su copia y ya la ve en su app.`,
             });
-            if (copiar) navigate(`/planificar/${destino}`);
           }}
         />
       )}
@@ -1053,7 +1092,7 @@ function EditorEjercicio({ inicial, catalogo, variasSemanas, trabajando, onCerra
       <div className="flex flex-col gap-3">
         {metodo ? (
           <>
-            {campo('ejercicio', 'Nombre del bloque', 'TABATA, EMOM, AMRAP…')}
+            {campo('ejercicio', 'Nombre del bloque', 'Circuito, TABATA, EMOM, AMRAP…')}
             <div className="grid grid-cols-2 gap-2">
               {campo('series', 'Rondas', '3')}
               {campo('repeticiones', 'Trabajo', "20''")}
@@ -1092,6 +1131,22 @@ function EditorEjercicio({ inicial, catalogo, variasSemanas, trabajando, onCerra
             </div>
             {campo('referencia_url', 'Video (link de YouTube o Instagram)', 'https://…')}
             {campo('notas', 'Indicaciones', 'Ej: controlar la bajada')}
+            {inicial.trasBloque && (
+              <label className="flex items-start gap-2 text-sm text-white/80">
+                <input
+                  type="checkbox"
+                  className="mt-1"
+                  checked={!!f.fuera_bloque}
+                  onChange={(e) => setF({ ...f, fuera_bloque: e.target.checked })}
+                />
+                <span>
+                  Fuera del bloque
+                  <span className="block text-white/35 text-[11px]">
+                    El bloque termina antes de este ejercicio; desde aquí siguen ejercicios sueltos.
+                  </span>
+                </span>
+              </label>
+            )}
           </>
         )}
 
@@ -1223,41 +1278,59 @@ function PanelDia({ renombrar, actual, variasSemanas, onCerrar, onGuardar }) {
 }
 
 function PanelAsignar({ rutina, duenoRutina, usuarios, onCerrar, onAsignar }) {
-  const [alumnoId, setAlumnoId] = useState('');
+  const [sel, setSel] = useState([]);
+  const [buscar, setBuscar] = useState('');
   const [enviando, setEnviando] = useState(false);
   const alumnos = usuarios
-    .filter((u) => u.rol === 'usuario' && u.estado === 'activo')
+    .filter((u) => u.rol === 'usuario' && u.estado === 'activo' && u.id !== duenoRutina?.id)
     .sort((a, b) => (a.nombre || '').localeCompare(b.nombre || '', 'es'));
-  // Si es plantilla o ya es de otro alumno, se le hace una copia (los pesos son personales)
-  const copiar = !!rutina?.es_plantilla || (!!duenoRutina && duenoRutina.id !== alumnoId);
-  const alumno = alumnos.find((u) => u.id === alumnoId);
+  const q = buscar.trim().toLowerCase();
+  const visibles = q ? alumnos.filter((u) => (u.nombre || '').toLowerCase().includes(q)) : alumnos;
+  const elegidos = alumnos.filter((u) => sel.includes(u.id));
+  // Si es plantilla, ya es de otro alumno o son varios, cada uno recibe su copia (los pesos son personales)
+  const copiar = !!rutina?.es_plantilla || !!duenoRutina || elegidos.length > 1;
+  const alternar = (id) => setSel(sel.includes(id) ? sel.filter((x) => x !== id) : [...sel, id]);
   return (
-    <Hoja titulo="Asignar a alumno" onCerrar={onCerrar}>
-      <select className={INPUT} value={alumnoId} onChange={(e) => setAlumnoId(e.target.value)}>
-        <option value="">Elige un alumno</option>
-        {alumnos.map((u) => (
-          <option key={u.id} value={u.id}>
+    <Hoja titulo="Asignar a alumnos" onCerrar={onCerrar}>
+      <input
+        className={INPUT}
+        value={buscar}
+        onChange={(e) => setBuscar(e.target.value)}
+        placeholder="Buscar alumno"
+      />
+      <div className="mt-2 max-h-[45vh] overflow-y-auto flex flex-col divide-y divide-white/[0.06] border border-white/10 rounded-xl">
+        {visibles.map((u) => (
+          <label key={u.id} className="flex items-center gap-2.5 px-3 py-2.5 text-sm text-white/85">
+            <input type="checkbox" checked={sel.includes(u.id)} onChange={() => alternar(u.id)} />
             {u.nombre}
-          </option>
+          </label>
         ))}
-      </select>
-      {alumno && (
+        {visibles.length === 0 && <p className="text-white/40 text-sm px-3 py-3">Sin resultados.</p>}
+      </div>
+      {elegidos.length > 0 && (
         <p className="text-white/50 text-xs mt-2">
           {copiar
-            ? `Se creará una copia de esta rutina para ${alumno.nombre.split(' ')[0]} (así sus pesos no se mezclan con los de otros). Reemplaza la rutina que tenga ahora.`
-            : `${alumno.nombre.split(' ')[0]} verá esta rutina en su app. Reemplaza la rutina que tenga ahora.`}
+            ? `Cada alumno recibe su propia copia (así sus pesos no se mezclan) y la ve solo como "${nombreBase(
+                rutina?.nombre
+              )}", sin los nombres de los demás. Reemplaza la rutina que tenga ahora.`
+            : `${elegidos[0].nombre.split(' ')[0]} verá esta rutina en su app. Reemplaza la rutina que tenga ahora.`}
         </p>
       )}
       <button
-        disabled={!alumno || enviando}
+        disabled={!elegidos.length || enviando}
         onClick={async () => {
           setEnviando(true);
-          await onAsignar(alumno, copiar);
+          await onAsignar(elegidos, copiar);
           setEnviando(false);
         }}
         className="mt-4 w-full bg-cyan-brand text-ink font-semibold rounded-lg py-2.5 text-sm disabled:opacity-40 flex items-center justify-center gap-1.5"
       >
-        <ClipboardList size={15} /> {enviando ? 'Asignando…' : 'Asignar'}
+        <ClipboardList size={15} />{' '}
+        {enviando
+          ? 'Asignando…'
+          : elegidos.length > 1
+          ? `Asignar a ${elegidos.length} alumnos`
+          : 'Asignar'}
       </button>
     </Hoja>
   );

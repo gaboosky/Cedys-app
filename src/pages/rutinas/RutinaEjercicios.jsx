@@ -40,7 +40,7 @@ const nombreMetodo = (e) =>
   (e.ejercicio || '').replace(/\s*\(m[ée]todo\)\s*$/i, '').trim();
 
 // Agrupa los ejercicios de una sección: los que van después de un método
-// quedan dentro de ese bloque.
+// quedan dentro de ese bloque, hasta uno marcado "fuera del bloque".
 function agruparSeccion(items) {
   const grupos = [];
   let actual = null;
@@ -48,6 +48,9 @@ function agruparSeccion(items) {
     if (esMetodo(e)) {
       actual = { tipo: 'metodo', metodo: e, ejercicios: [], ids: [e.id] };
       grupos.push(actual);
+    } else if (e.fuera_bloque) {
+      actual = null;
+      grupos.push({ tipo: 'ejercicio', ej: e, ids: [e.id] });
     } else if (actual) {
       actual.ejercicios.push(e);
       actual.ids.push(e.id);
@@ -454,6 +457,14 @@ function TarjetaMetodo({ grupo, numero, hecho, onHecho, onEditar }) {
                   : peso.texto
                 : null;
               const nota = ej.notas && ej.notas.trim() !== '-' ? ej.notas : null;
+              const ok = (v) => v && String(v).trim() !== '-' && String(v).trim() !== '';
+              const detalle = [
+                ok(ej.series) && `${ej.series} series`,
+                ok(ej.repeticiones) && `${ej.repeticiones}${/^\d+([–-]\d+)?$/.test(String(ej.repeticiones).trim()) ? ' reps' : ''}`,
+                ok(ej.descanso) && `desc. ${ej.descanso}`,
+              ]
+                .filter(Boolean)
+                .join(' · ');
               return (
                 <div key={ej.id} className="py-1.5">
                   <div className="flex items-center gap-2">
@@ -483,6 +494,7 @@ function TarjetaMetodo({ grupo, numero, hecho, onHecho, onEditar }) {
                       {pesoTexto || 'Peso'} <Pencil size={9} />
                     </button>
                   </div>
+                  {detalle && <p className="text-white/45 text-[11px] ml-3.5">{detalle}</p>}
                   {nota && (
                     <p className="text-white/40 text-[11px] italic ml-3.5 mt-0.5">
                       {nota}

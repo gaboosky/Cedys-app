@@ -5,6 +5,8 @@ import { useAuth } from '../context/AuthContext';
 import { subirImagen } from '../lib/storage';
 import { EvaluacionPendiente } from '../components/EvaluarClase';
 import SaludoCumpleanos from '../components/SaludoCumpleanos';
+import MensajesFiestas from '../components/MensajesFiestas';
+import { PedirCumpleanos } from '../components/Cumpleanos';
 import {
   MessageCircle,
   Plus,
@@ -660,6 +662,8 @@ export default function General() {
     <div className="min-h-screen bg-ink pb-24 px-6 pt-6">
       <Bienvenida />
       <SaludoCumpleanos />
+      <MensajesFiestas />
+      <PedirCumpleanos />
       <EvaluacionPendiente />
       <BannerHiit />
       {/* Muro de noticias */}

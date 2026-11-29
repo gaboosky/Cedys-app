@@ -10,6 +10,8 @@ import {
 } from '../../lib/ingresos';
 import { pendientesDeContacto, numeroWhatsapp } from '../../lib/seguimiento';
 import { cumpleanosProximos } from '../../lib/cumpleanos';
+import { mensajeCumple, useSaludosCumple } from '../../components/Cumpleanos';
+import MensajesFiestas from '../../components/MensajesFiestas';
 import {
   Users,
   Calendar,
@@ -61,6 +63,7 @@ export default function Dashboard() {
     diasRenovacion
   );
   const cumpleanos = cumpleanosProximos(usuarios, 7);
+  const saludosCumple = useSaludosCumple();
   const fueraPlazoPendientes = (solicitudesFueraPlazo || []).filter(
     (s) => s.estado === 'pendiente'
   ).length;
@@ -556,6 +559,8 @@ export default function Dashboard() {
         />
       </div>
 
+      <MensajesFiestas />
+
       {cumpleanos.length > 0 && (
         <div className="bg-pink-400/[0.05] border border-pink-400/20 rounded-2xl p-4 mb-4">
           <p className="flex items-center gap-1.5 text-white/70 text-sm font-medium mb-3">
@@ -564,9 +569,8 @@ export default function Dashboard() {
           <div className="flex flex-col gap-2">
             {cumpleanos.map(({ usuario: u, fecha, enDias, edad }) => {
               const numero = numeroWhatsapp(u.telefono);
-              const saludo = `¡Feliz cumpleaños ${
-                (u.nombre || '').split(' ')[0]
-              }! 🎉🎂 Todo el equipo de CED&S te desea un gran día. ¡Te esperamos para celebrarlo entrenando! 💪`;
+              const saludo = mensajeCumple(u.nombre);
+              const yaSaludado = enDias === 0 && saludosCumple.saludados?.has(u.id);
               return (
                 <div
                   key={u.id}
@@ -589,13 +593,18 @@ export default function Dashboard() {
                           })} · cumple ${edad}`}
                     </p>
                   </div>
-                  {numero && (
+                  {yaSaludado ? (
+                    <span className="flex items-center gap-1 shrink-0 text-[#7ee2a5] text-xs font-semibold">
+                      ✓ Saludado
+                    </span>
+                  ) : numero && (
                     <a
                       href={`https://wa.me/${numero}?text=${encodeURIComponent(
                         saludo
                       )}`}
                       target="_blank"
                       rel="noopener noreferrer"
+                      onClick={() => enDias === 0 && saludosCumple.lista.some((x) => x.id === u.id) && saludosCumple.marcar(u, true)}
                       className="flex items-center gap-1 shrink-0 bg-[#25D366]/15 border border-[#25D366]/40 rounded-lg px-2.5 py-1.5 text-[#7ee2a5] text-xs font-semibold"
                     >
                       <MessageCircle size={12} /> Saludar

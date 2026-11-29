@@ -6,6 +6,7 @@ import BottomNav from './components/BottomNav';
 import Header from './components/Header';
 import InstalarApp from './components/InstalarApp';
 import Bienvenida from './components/Bienvenida';
+import AvisoCumpleanos from './components/Cumpleanos';
 import Login from './pages/Login';
 import NuevaContrasena from './pages/NuevaContrasena';
 
@@ -111,6 +112,7 @@ function AppShell() {
   return (
     <>
       <Header />
+      {usuarioActual.rol === 'head_coach' && <AvisoCumpleanos />}
       <Suspense fallback={<CargandoPantalla />}>
         <Routes>
           {/* Usuario */}

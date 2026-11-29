@@ -8,3 +8,13 @@ body {
   font-family: 'Inter', sans-serif;
   background-color: #0a0a0a;
 }
+
+/* iPhone hace zoom al escribir si la letra del campo es menor a 16px.
+   En celular los campos usan 16px para que la pantalla no se agrande ni se mueva. */
+@media (max-width: 768px) {
+  input:not([type='checkbox']):not([type='radio']):not([type='range']),
+  select,
+  textarea {
+    font-size: 16px !important;
+  }
+}

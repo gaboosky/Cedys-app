@@ -4,6 +4,17 @@ import './index.css';
 import App from './App.jsx';
 import { esErrorDeCarga, recargarUnaVez } from './lib/cargaSegura';
 
+// Evita que el iPhone agrande la pantalla al tocar un campo para escribir
+// (se puede seguir haciendo zoom con dos dedos).
+try {
+  const meta = document.querySelector('meta[name="viewport"]');
+  if (meta)
+    meta.setAttribute(
+      'content',
+      'width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover'
+    );
+} catch (e) {}
+
 // Si algo se rompe dentro de la app, muestra una pantalla amable en vez de quedar en blanco.
 class ErrorBoundary extends Component {
   constructor(props) {
