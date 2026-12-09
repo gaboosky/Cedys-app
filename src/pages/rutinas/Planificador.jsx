@@ -130,15 +130,20 @@ function Lista() {
   const { rutinas, usuarioRutinas, usuarios, recargarRutinas, asignarRutina } = useAuth();
   const [creando, setCreando] = useState(false);
   const [aviso, setAviso] = useState(null);
+  const [buscar, setBuscar] = useState('');
 
   const dueno = (id) => {
     const a = usuarioRutinas.find((ur) => ur.rutina_id === id && ur.activa);
     return a ? usuarios.find((u) => u.id === a.usuario_id) : null;
   };
   const usada = (id) => usuarioRutinas.some((ur) => ur.rutina_id === id);
-  const plantillas = rutinas.filter((r) => r.es_plantilla);
-  const deAlumnos = rutinas.filter((r) => !r.es_plantilla && dueno(r.id));
-  const otras = rutinas.filter((r) => !r.es_plantilla && !dueno(r.id));
+  const q = buscar.trim().toLowerCase();
+  const coincide = (r) =>
+    !q || (r.nombre || '').toLowerCase().includes(q) || (dueno(r.id)?.nombre || '').toLowerCase().includes(q);
+  const visibles = rutinas.filter(coincide);
+  const plantillas = visibles.filter((r) => r.es_plantilla);
+  const deAlumnos = visibles.filter((r) => !r.es_plantilla && dueno(r.id));
+  const otras = visibles.filter((r) => !r.es_plantilla && !dueno(r.id));
   const porNombre = (a, b) => (a.nombre || '').localeCompare(b.nombre || '', 'es');
 
   async function duplicar(r) {
@@ -169,10 +174,10 @@ function Lista() {
         <button onClick={() => navigate(`/planificar/${r.id}`)} className="flex-1 min-w-0 text-left">
           <p className="text-white text-sm font-medium truncate flex items-center gap-1.5">
             {r.es_plantilla && <Star size={12} className="text-amber-300 shrink-0" />}
-            {r.nombre}
+            {d ? d.nombre : r.nombre}
           </p>
           <p className="text-white/40 text-xs truncate">
-            {d ? `Asignada a ${d.nombre}` : r.es_plantilla ? 'Plantilla' : 'Sin asignar'}
+            {d ? `Rutina: ${r.nombre}` : r.es_plantilla ? 'Plantilla' : 'Sin asignar'}
             {r.link_googlesheet ? ' · desde Excel' : ''}
           </p>
         </button>
@@ -193,10 +198,16 @@ function Lista() {
 
   return (
     <div className="min-h-screen bg-ink px-4 pt-4 pb-28 max-w-2xl mx-auto">
-      <h1 className="font-display uppercase text-3xl text-white">Planificar rutinas</h1>
+      <h1 className="font-display uppercase text-3xl text-white">Rutinas</h1>
       <p className="text-white/45 text-sm mb-4">
-        Arma las semanas y días desde aquí, sin Excel. Los cambios los ve el alumno al instante.
+        Revisa la rutina de cada alumno o arma una nueva, sin Excel. Los cambios los ve el alumno al instante.
       </p>
+      <input
+        className={INPUT + ' mb-4'}
+        value={buscar}
+        onChange={(e) => setBuscar(e.target.value)}
+        placeholder="Buscar alumno o rutina"
+      />
       {aviso && <p className={`text-sm mb-3 ${aviso.ok ? 'text-cyan-brand' : 'text-red-400'}`}>{aviso.mensaje}</p>}
 
       {creando ? (
@@ -225,6 +236,7 @@ function Lista() {
         { t: 'Sin asignar', l: otras },
       ]
         .filter((g) => g.l.length)
+        .concat(q && !visibles.length ? [{ t: 'Sin resultados', l: [] }] : [])
         .map((g) => (
           <div key={g.t} className="mb-5">
             <p className="text-white/50 text-xs font-semibold uppercase tracking-wider mb-1">{g.t}</p>

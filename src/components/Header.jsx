@@ -45,7 +45,7 @@ const TITULOS = {
   '/notas-coach': 'Nota de Coach',
   '/finanzas': 'Finanzas',
   '/renovaciones': 'Por contactar',
-  '/pruebas': 'Sesiones de prueba',
+  '/pruebas': 'Clases de prueba',
   '/seguimiento': 'Alumnos en riesgo',
   '/gimnasio': 'El gimnasio',
   '/gastos': 'Gastos',
@@ -61,7 +61,7 @@ const TITULOS = {
   '/mi-rutina': 'Mi Rutina',
   '/hiit': 'HIIT',
   '/tienda': 'Tienda',
-  '/planificar': 'Planificar rutinas',
+  '/planificar': 'Rutinas',
   '/progreso': 'Progreso',
   '/mis-evaluaciones': 'Mis evaluaciones',
 };
@@ -115,7 +115,7 @@ const MENU_ADMIN = [
     titulo: 'Alumnos',
     items: [
       { to: '/renovaciones', label: 'Por contactar', icon: RefreshCw },
-      { to: '/pruebas', label: 'Sesiones de prueba', icon: CalendarCheck },
+      { to: '/pruebas', label: 'Clases de prueba', icon: CalendarCheck },
       { to: '/planificar', label: 'Planificar rutinas', icon: Dumbbell },
     ],
   },

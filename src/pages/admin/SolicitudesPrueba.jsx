@@ -112,6 +112,7 @@ export default function SolicitudesPrueba() {
     eliminarSolicitudPrueba,
     infoGimnasio,
     usuarios,
+    horarios,
     regalarSesionReferido,
   } = useAuth();
   const [regalando, setRegalando] = useState(null);
@@ -212,11 +213,13 @@ export default function SolicitudesPrueba() {
   return (
     <div className="min-h-screen bg-ink pb-24 px-6 pt-6 max-w-3xl mx-auto">
       <p className="font-display text-3xl text-white leading-tight">
-        Sesiones de prueba
+        Clases de prueba
       </p>
       <p className="text-white/40 text-xs mt-1 mb-4">
         Personas que quieren conocer el gimnasio
       </p>
+
+      <AgendaPruebas solicitudes={solicitudesPrueba} usuarios={usuarios} horarios={horarios} />
 
       {/* Resumen + link */}
       <div className="relative overflow-hidden rounded-3xl border border-cyan-brand/25 bg-gradient-to-br from-[#06343d] via-[#0b1b1f] to-ink p-5 mb-4">
@@ -822,6 +825,145 @@ function EditorVitrina() {
         className="w-full bg-cyan-brand text-ink font-semibold rounded-xl py-2.5 text-sm disabled:opacity-50"
       >
         {guardando ? 'Guardando…' : 'Guardar cambios'}
+      </button>
+    </div>
+  );
+}
+
+// ---- Agenda de clases de prueba: cuántas hay y cuándo ----
+// Junta las pedidas desde la página (sin cuenta) y las de alumnos con cuenta (ej. prueba HIIT).
+function lunesDe(iso) {
+  const d = new Date(iso + 'T12:00:00');
+  const dia = (d.getDay() + 6) % 7;
+  d.setDate(d.getDate() - dia);
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+}
+function sumarDiasISO(iso, n) {
+  const d = new Date(iso + 'T12:00:00');
+  d.setDate(d.getDate() + n);
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+}
+
+export function AgendaPruebas({ solicitudes, usuarios, horarios }) {
+  const hoy = hoyISO();
+  const inicioMes = hoy.slice(0, 8) + '01';
+  const [deApp, setDeApp] = useState([]);
+  const [verTodo, setVerTodo] = useState(false);
+
+  useEffect(() => {
+    let vivo = true;
+    supabase
+      .from('reservas')
+      .select('id, usuario_id, horario_id, fecha, estado, asistio')
+      .eq('es_prueba', true)
+      .eq('estado', 'confirmada')
+      .gte('fecha', sumarDiasISO(inicioMes, -7))
+      .then(({ data }) => {
+        if (vivo) setDeApp(data || []);
+      });
+    return () => {
+      vivo = false;
+    };
+  }, [inicioMes]);
+
+  const items = [
+    ...(solicitudes || [])
+      .filter((s) => s.fecha && s.estado !== 'descartada')
+      .map((s) => ({
+        id: 's' + s.id,
+        fecha: s.fecha,
+        hora: s.hora || '',
+        nombre: s.nombre,
+        tipo: SERVICIO[s.servicio] || 'Clase de prueba',
+        origen: 'Página',
+        vino: s.estado === 'asistio' ? true : s.estado === 'no_asistio' ? false : null,
+      })),
+    ...deApp.map((r) => {
+      const h = (horarios || []).find((x) => x.id === r.horario_id);
+      const u = (usuarios || []).find((x) => x.id === r.usuario_id);
+      return {
+        id: 'r' + r.id,
+        fecha: r.fecha,
+        hora: h?.hora?.slice(0, 5) || '',
+        nombre: u?.nombre || 'Alumno',
+        tipo: h?.tipo === 'hiit' ? 'Prueba HIIT' : 'Clase de prueba',
+        origen: 'App',
+        vino: r.asistio ?? null,
+      };
+    }),
+  ].sort((a, b) => `${a.fecha} ${a.hora}`.localeCompare(`${b.fecha} ${b.hora}`));
+
+  const lunes = lunesDe(hoy);
+  const domingo = sumarDiasISO(lunes, 6);
+  const finMes = sumarDiasISO(hoyISO().slice(0, 8) + '28', 4).slice(0, 8) + '01';
+  const cuantas = (f) => items.filter(f).length;
+  const tarjetas = [
+    { t: 'Hoy', n: cuantas((x) => x.fecha === hoy), c: 'text-cyan-brand' },
+    { t: 'Esta semana', n: cuantas((x) => x.fecha >= lunes && x.fecha <= domingo), c: 'text-white' },
+    { t: 'Este mes', n: cuantas((x) => x.fecha >= inicioMes && x.fecha < finMes), c: 'text-white' },
+    { t: 'Próximas', n: cuantas((x) => x.fecha >= hoy), c: 'text-pink-300' },
+  ];
+  const vinieronMes = cuantas((x) => x.fecha >= inicioMes && x.fecha < hoy && x.vino === true);
+
+  const visibles = items.filter((x) => (verTodo ? x.fecha >= inicioMes : x.fecha >= hoy));
+  const porDia = visibles.reduce((acc, x) => {
+    (acc[x.fecha] = acc[x.fecha] || []).push(x);
+    return acc;
+  }, {});
+
+  return (
+    <div className="bg-white/[0.04] border border-white/10 rounded-3xl p-4 mb-4">
+      <p className="text-white font-semibold flex items-center gap-2">
+        <CalendarDays size={17} className="text-cyan-brand" /> Clases de prueba agendadas
+      </p>
+      <div className="grid grid-cols-4 gap-2 mt-3">
+        {tarjetas.map((x) => (
+          <div key={x.t} className="bg-black/25 rounded-2xl py-2.5 text-center">
+            <p className={`font-display text-2xl leading-none ${x.c}`}>{x.n}</p>
+            <p className="text-white/45 text-[10px] mt-1">{x.t}</p>
+          </div>
+        ))}
+      </div>
+      {vinieronMes > 0 && (
+        <p className="text-white/45 text-xs mt-2">Este mes ya vinieron {vinieronMes}.</p>
+      )}
+
+      <div className="mt-3 flex flex-col gap-3">
+        {Object.keys(porDia).length === 0 && (
+          <p className="text-white/40 text-sm">
+            {verTodo ? 'No hay pruebas agendadas este mes.' : 'No hay pruebas agendadas desde hoy.'}
+          </p>
+        )}
+        {Object.entries(porDia).map(([fecha, lista]) => (
+          <div key={fecha}>
+            <p
+              className={`text-[11px] font-semibold uppercase tracking-wider mb-1 ${
+                fecha === hoy ? 'text-cyan-brand' : 'text-white/45'
+              }`}
+            >
+              {fecha === hoy ? 'Hoy · ' : ''}
+              {diaCita({ fecha })} · {lista.length}
+            </p>
+            <div className="flex flex-col divide-y divide-white/[0.06] border border-white/10 rounded-xl overflow-hidden">
+              {lista.map((x) => (
+                <div key={x.id} className="flex items-center gap-3 px-3 py-2 text-sm">
+                  <span className="w-11 text-white/80 tabular-nums">{x.hora}</span>
+                  <span className="flex-1 min-w-0">
+                    <span className="block text-white truncate">{x.nombre}</span>
+                    <span className="block text-white/40 text-[11px]">
+                      {x.tipo} · desde {x.origen === 'App' ? 'la app' : 'la página'}
+                    </span>
+                  </span>
+                  {x.vino === true && <span className="text-cyan-brand text-[11px]">Vino</span>}
+                  {x.vino === false && <span className="text-orange-300 text-[11px]">No vino</span>}
+                </div>
+              ))}
+            </div>
+          </div>
+        ))}
+      </div>
+      <button onClick={() => setVerTodo(!verTodo)} className="text-cyan-brand text-xs font-semibold mt-3">
+        {verTodo ? 'Ver solo las próximas' : 'Ver también las de este mes que ya pasaron'}
       </button>
     </div>
   );

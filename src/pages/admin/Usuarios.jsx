@@ -117,6 +117,8 @@ const DIAS_ANTIGUO = 30;
 // sin plan) y antiguos (hace tiempo que no pagan ni vienen, o desactivados).
 function relevanciaDe(u, info, visita) {
   if (u.estado === 'inactivo') return 'antiguos';
+  // Se registró solo y todavía no tiene plan: hay que asignarle uno
+  if (u.rol === 'usuario' && !u.plan_id && !u.fecha_ultima_renovacion && !visita) return 'nuevos';
   if (['activo', 'por_vencer', 'agotado'].includes(info.clave)) return 'vigentes';
   const diasSinVenir = visita
     ? Math.round(
@@ -151,6 +153,13 @@ const VISTAS = [
     d: `+${DIAS_ANTIGUO} días sin venir`,
     c: 'text-white/60',
     b: 'border-white/30 bg-white/[0.08]',
+  },
+  {
+    v: 'nuevos',
+    t: 'Nuevos',
+    d: 'Sin plan aún',
+    c: 'text-pink-300',
+    b: 'border-pink-300/40 bg-pink-400/10',
   },
 ];
 
@@ -391,7 +400,9 @@ export default function Usuarios() {
   const [busqueda, setBusqueda] = useState('');
   const [planFiltro, setPlanFiltro] = useState('');
   const [filtro, setFiltro] = useState('todos');
-  const [vista, setVista] = useState('vigentes'); // vigentes | renovar | antiguos | todos
+  const [vista, setVista] = useState(() =>
+    window.location.hash === '#nuevos' ? 'nuevos' : 'vigentes'
+  ); // vigentes | renovar | antiguos | nuevos | todos
   const [grupo, setGrupo] = useState('alumnos'); // alumnos | equipo
   const [orden, setOrden] = useState('nombre');
   const [compacta, setCompacta] = useState(leerCompacta);
@@ -897,7 +908,7 @@ export default function Usuarios() {
         {/* Grupos: vigentes / por renovar / antiguos (toca para cambiar) */}
         {grupo !== 'equipo' && (
           <>
-            <div className="grid grid-cols-3 gap-2 mb-2">
+            <div className="grid grid-cols-4 gap-2 mb-2">
               {VISTAS.map((x) => {
                 const activo = vista === x.v;
                 return (

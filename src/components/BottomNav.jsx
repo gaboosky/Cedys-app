@@ -12,6 +12,7 @@ import {
   TrendingUp,
   Flame,
   ShoppingBag,
+  CalendarCheck,
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 
@@ -29,6 +30,7 @@ export const TABS_COACH = [
   { to: '/general', label: 'General', icon: Newspaper },
   { to: '/mis-clases', label: 'Mis Clases', icon: Calendar },
   { to: '/alumnos', label: 'Alumnos', icon: Users },
+  { to: '/planificar', label: 'Rutinas', icon: Dumbbell },
   { to: '/hiit', label: 'HIIT', icon: Flame },
 ];
 
@@ -38,6 +40,7 @@ export const TABS_ADMIN = [
   { to: '/clases-admin', label: 'Clases', icon: Calendar },
   { to: '/planes', label: 'Planes', icon: CreditCard },
   { to: '/Usuarios', label: 'Usuarios', icon: Users },
+  { to: '/pruebas', label: 'Pruebas', icon: CalendarCheck },
   { to: '/hiit', label: 'HIIT', icon: Flame },
 ];
 

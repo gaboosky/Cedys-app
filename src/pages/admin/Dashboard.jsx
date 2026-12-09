@@ -95,8 +95,12 @@ export default function Dashboard() {
   ).length;
   const reservasActivas = reservas.length;
   const totalHorarios = horarios.length;
+  // Alumnos que se registraron solos y aún no tienen plan (ya no necesitan aprobación)
   const solicitudesPendientes = usuarios.filter(
-    (u) => u.estado === 'pendiente'
+    (u) =>
+      u.rol === 'usuario' &&
+      (u.estado === 'pendiente' ||
+        (u.estado === 'activo' && !u.plan_id && !u.fecha_ultima_renovacion))
   ).length;
 
   // Ingresos reales del mes: suma de los pagos registrados este mes.
@@ -214,11 +218,11 @@ export default function Dashboard() {
       cantidad: solicitudesPendientes,
       icon: UserCheck,
       color: 'bg-cyan-brand/15 text-cyan-brand',
-      ir: '/usuarios#solicitudes-pendientes',
+      ir: '/usuarios#nuevos',
       texto: plural(
         solicitudesPendientes,
-        '1 registro por aprobar',
-        '# registros por aprobar'
+        '1 alumno nuevo sin plan',
+        '# alumnos nuevos sin plan'
       ),
     },
     {

@@ -220,9 +220,16 @@ function Root() {
       </Suspense>
     );
   if (iniciando) return <Arrancando />;
-  // cedys.cl/registro abre directo el formulario de registro
   if (!usuarioActual) {
-    return <Login inicial={ruta === '/registro' ? 'registro' : 'login'} />;
+    // cedys.cl/login abre "Iniciar sesión" y cedys.cl/registro el formulario de registro.
+    if (ruta === '/login' || ruta === '/entrar' || ruta === '/registro')
+      return <Login inicial={ruta === '/registro' ? 'registro' : 'login'} />;
+    // Cualquier otra dirección sin sesión muestra la página de planes y clase de prueba.
+    return (
+      <Suspense fallback={<Arrancando />}>
+        <Vitrina conSesion={false} />
+      </Suspense>
+    );
   }
   return <AppShell />;
 }

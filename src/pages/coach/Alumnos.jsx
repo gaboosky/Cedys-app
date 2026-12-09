@@ -1,6 +1,7 @@
 import { useState, useEffect } from 'react';
 import { useNavigate, useLocation } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext';
+import PlanAlumno from '../../components/PlanAlumno';
 import CargasRutina from '../../components/CargasRutina';
 import { fechaVenceDe } from '../../lib/ingresos';
 import { numeroWhatsapp } from '../../lib/seguimiento';
@@ -751,6 +752,10 @@ function FichaAlumno({ alumno }) {
 
   return (
     <div className="border-t border-white/10 p-4 flex flex-col gap-5">
+      {/* Plan, fechas y sesiones */}
+      <div className="-mb-4">
+        <PlanAlumno usuario={alumno} />
+      </div>
       {/* Seguimiento personal (objetivo, mediciones y avance) */}
       <button
         onClick={() => navigate(`/seguimiento-personal/${alumno.id}`)}

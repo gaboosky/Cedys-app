@@ -1,6 +1,7 @@
 import { useState, useEffect } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext';
+import PlanAlumno from '../../components/PlanAlumno';
 import { formatearRut, formatearTelefono } from '../../lib/formato';
 import { horaAFecha } from '../../lib/horarioUtils';
 import {
@@ -240,6 +241,9 @@ export default function PerfilAlumno() {
           <p className="text-white/40 text-xs">{usuario.correo}</p>
         </div>
       </div>
+
+      {/* --- Plan, fechas y sesiones --- */}
+      <PlanAlumno usuario={usuario} />
 
       {/* --- Datos personales --- */}
       <div className="bg-white/[0.04] border border-white/10 rounded-2xl p-4 mb-4">

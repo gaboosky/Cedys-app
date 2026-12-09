@@ -180,10 +180,10 @@ export default function Vitrina({ conSesion = false }) {
         <div className="max-w-3xl mx-auto px-4 h-14 flex items-center justify-between">
           <img src={LOGO_CEDS_WORDMARK} alt={gim.nombre || 'CED&S'} className="h-7 w-auto" />
           <a
-            href="/"
-            className="flex items-center gap-1.5 text-xs font-semibold text-white/80 border border-white/15 rounded-full px-3 py-1.5"
+            href={conSesion ? '/' : '/login'}
+            className="flex items-center gap-1.5 text-sm font-semibold text-cyan-brand border border-cyan-brand/50 bg-cyan-brand/10 rounded-full px-4 py-2"
           >
-            <LogIn size={13} /> {conSesion ? 'Ir a la app' : 'Soy alumno'}
+            <LogIn size={15} /> {conSesion ? 'Ir a la app' : 'Iniciar sesión'}
           </a>
         </div>
       </header>
@@ -219,6 +219,32 @@ export default function Vitrina({ conSesion = false }) {
             >
               Ver planes y precios
             </button>
+          </div>
+          <div className="relative flex flex-wrap gap-x-4 gap-y-1.5 mt-4 text-white/60 text-[13px]">
+            {['No necesitas crear cuenta', 'Solo tu nombre y WhatsApp', 'Grupos de máximo 6'].map((t) => (
+              <span key={t} className="flex items-center gap-1.5">
+                <Check size={14} className="text-cyan-brand" /> {t}
+              </span>
+            ))}
+          </div>
+        </section>
+
+        {/* Cómo funciona */}
+        <section className="py-4">
+          <div className="grid grid-cols-3 gap-2">
+            {[
+              { n: '1', t: 'Elige día y hora', d: 'Ves los cupos libres al tiro' },
+              { n: '2', t: 'Deja tu nombre', d: 'Y tu WhatsApp, nada más' },
+              { n: '3', t: 'Ven a entrenar', d: 'Te confirmamos por WhatsApp' },
+            ].map((x) => (
+              <div key={x.n} className="bg-white/[0.04] border border-white/10 rounded-2xl px-3 py-3">
+                <span className="w-7 h-7 rounded-full bg-cyan-brand text-ink font-display text-sm flex items-center justify-center">
+                  {x.n}
+                </span>
+                <p className="text-white text-[13px] font-semibold mt-2 leading-tight">{x.t}</p>
+                <p className="text-white/45 text-[11px] mt-0.5 leading-snug">{x.d}</p>
+              </div>
+            ))}
           </div>
         </section>
 
@@ -261,42 +287,6 @@ export default function Vitrina({ conSesion = false }) {
               );
             })}
           </div>
-        </section>
-
-        {/* Horarios */}
-        <section className="py-6">
-          <TituloSeccion eyebrow="Horarios" titulo="Small Group" />
-          <div className="flex flex-col gap-2">
-            {grupos.map((g) => (
-              <div
-                key={g.titulo}
-                className="bg-white/[0.04] border border-white/10 rounded-2xl px-4 py-3.5"
-              >
-                <p className="text-cyan-brand text-[11px] font-semibold uppercase tracking-wider">
-                  {g.titulo}
-                </p>
-                <p className="text-white text-[15px] mt-1 font-medium tabular-nums">{g.horas}</p>
-              </div>
-            ))}
-          </div>
-          {proximasHiit.length > 0 && (
-            <div className="mt-4">
-              <p className="text-white/45 text-xs font-semibold uppercase tracking-wider mb-2 flex items-center gap-1.5">
-                <Flame size={13} className="text-orange-300" /> Próximas clases HIIT
-              </p>
-              <div className="flex gap-2 overflow-x-auto pb-1 -mx-4 px-4">
-                {proximasHiit.map((h) => (
-                  <div
-                    key={h.id}
-                    className="shrink-0 bg-orange-400/[0.07] border border-orange-300/20 rounded-2xl px-4 py-3"
-                  >
-                    <p className="text-white text-sm font-medium">{fechaLinda(h.fecha_unica)}</p>
-                    <p className="text-orange-200/80 text-xs mt-0.5">{h.hora} hrs</p>
-                  </div>
-                ))}
-              </div>
-            </div>
-          )}
         </section>
 
         {/* Planes */}
@@ -353,9 +343,9 @@ export default function Vitrina({ conSesion = false }) {
                         href={link}
                         target="_blank"
                         rel="noopener noreferrer"
-                        className="inline-block mt-2 text-[11px] font-semibold text-cyan-brand"
+                        className="inline-flex items-center gap-1 mt-2 text-xs font-semibold text-ink bg-cyan-brand rounded-full px-3 py-1"
                       >
-                        Lo quiero →
+                        Lo quiero
                       </a>
                     )}
                   </div>
@@ -363,9 +353,45 @@ export default function Vitrina({ conSesion = false }) {
               );
             })}
           </div>
-          <p className="text-white/35 text-xs mt-3">
-            Para contratar escríbenos por WhatsApp o pídelo en tu clase de prueba.
+          <p className="text-white/45 text-xs mt-3">
+            Para contratar un plan toca "Lo quiero" y te respondemos por WhatsApp, o pídelo en tu clase de prueba.
           </p>
+        </section>
+
+        {/* Horarios */}
+        <section className="py-6">
+          <TituloSeccion eyebrow="Horarios" titulo="Small Group" />
+          <div className="flex flex-col gap-2">
+            {grupos.map((g) => (
+              <div
+                key={g.titulo}
+                className="bg-white/[0.04] border border-white/10 rounded-2xl px-4 py-3.5"
+              >
+                <p className="text-cyan-brand text-[11px] font-semibold uppercase tracking-wider">
+                  {g.titulo}
+                </p>
+                <p className="text-white text-[15px] mt-1 font-medium tabular-nums">{g.horas}</p>
+              </div>
+            ))}
+          </div>
+          {proximasHiit.length > 0 && (
+            <div className="mt-4">
+              <p className="text-white/45 text-xs font-semibold uppercase tracking-wider mb-2 flex items-center gap-1.5">
+                <Flame size={13} className="text-orange-300" /> Próximas clases HIIT
+              </p>
+              <div className="flex gap-2 overflow-x-auto pb-1 -mx-4 px-4">
+                {proximasHiit.map((h) => (
+                  <div
+                    key={h.id}
+                    className="shrink-0 bg-orange-400/[0.07] border border-orange-300/20 rounded-2xl px-4 py-3"
+                  >
+                    <p className="text-white text-sm font-medium">{fechaLinda(h.fecha_unica)}</p>
+                    <p className="text-orange-200/80 text-xs mt-0.5">{h.hora} hrs</p>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
         </section>
 
         {/* Dónde estamos */}
@@ -412,12 +438,15 @@ export default function Vitrina({ conSesion = false }) {
           </div>
         </section>
 
-        <p className="text-center text-white/35 text-xs py-6">
-          ¿Ya entrenas con nosotros?{' '}
-          <a href="/" className="text-cyan-brand font-medium">
-            Entra a la app
+        <div className="text-center py-8">
+          <p className="text-white/45 text-sm">¿Ya entrenas con nosotros?</p>
+          <a
+            href={conSesion ? '/' : '/login'}
+            className="inline-flex items-center gap-2 mt-2 border border-white/20 text-white font-semibold rounded-2xl px-6 py-3"
+          >
+            <LogIn size={17} /> {conSesion ? 'Ir a la app' : 'Iniciar sesión'}
           </a>
-        </p>
+        </div>
       </main>
 
       {/* Botón fijo abajo */}

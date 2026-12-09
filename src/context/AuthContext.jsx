@@ -1010,6 +1010,20 @@ export function AuthProvider({ children }) {
     return total + extra - usuario.sesiones_usadas;
   }
 
+  // Suma o resta sesiones usadas directo en la base de datos. Así no importa si el teléfono
+  // tenía un número viejo guardado (antes eso hacía que el contador se desordenara).
+  async function moverSesiones(usuarioId, delta, respaldo) {
+    const { data, error } = await supabase.rpc('mover_sesiones', {
+      p_usuario: usuarioId,
+      p_delta: delta,
+    });
+    if (error) {
+      console.error('mover_sesiones falló:', error);
+      return { nuevo: respaldo, error };
+    }
+    return { nuevo: typeof data === 'number' ? data : respaldo, error: null };
+  }
+
   function syncUsuario(usuarioActualizado) {
     setUsuarios((prev) =>
       prev.map((u) => (u.id === usuarioActualizado.id ? usuarioActualizado : u))
@@ -1116,11 +1130,11 @@ export function AuthProvider({ children }) {
       };
     }
 
-    const nuevasSesiones = (usuarioActual.sesiones_usadas || 0) + 1;
-    const { error: errorUsuario } = await supabase
-      .from('usuarios')
-      .update({ sesiones_usadas: nuevasSesiones })
-      .eq('id', usuarioActual.id);
+    const { nuevo: nuevasSesiones, error: errorUsuario } = await moverSesiones(
+      usuarioActual.id,
+      1,
+      (usuarioActual.sesiones_usadas || 0) + 1
+    );
 
     if (errorUsuario)
       return {
@@ -1223,10 +1237,7 @@ export function AuthProvider({ children }) {
     }
 
     if (nuevas.length > 0) {
-      await supabase
-        .from('usuarios')
-        .update({ sesiones_usadas: usadas })
-        .eq('id', usuarioActual.id);
+      usadas = (await moverSesiones(usuarioActual.id, nuevas.length, usadas)).nuevo;
       setReservas((prev) => [
         ...prev,
         ...nuevas.filter((n) => !prev.some((r) => r.id === n.id)),
@@ -1367,11 +1378,11 @@ export function AuthProvider({ children }) {
       );
 
       if (alumno) {
-        const nuevasSesiones = (alumno.sesiones_usadas || 0) + 1;
-        await supabase
-          .from('usuarios')
-          .update({ sesiones_usadas: nuevasSesiones })
-          .eq('id', alumno.id);
+        const { nuevo: nuevasSesiones } = await moverSesiones(
+          alumno.id,
+          1,
+          (alumno.sesiones_usadas || 0) + 1
+        );
         setUsuarios((prev) =>
           prev.map((u) =>
             u.id === alumno.id ? { ...u, sesiones_usadas: nuevasSesiones } : u
@@ -1464,11 +1475,11 @@ export function AuthProvider({ children }) {
     setReservas((prev) => prev.filter((r) => r.id !== reservaId));
 
     if (usuarioActual && !tardia) {
-      const nuevasSesiones = Math.max(0, usuarioActual.sesiones_usadas - 1);
-      await supabase
-        .from('usuarios')
-        .update({ sesiones_usadas: nuevasSesiones })
-        .eq('id', usuarioActual.id);
+      const { nuevo: nuevasSesiones } = await moverSesiones(
+        usuarioActual.id,
+        -1,
+        Math.max(0, (usuarioActual.sesiones_usadas || 0) - 1)
+      );
       syncUsuario({ ...usuarioActual, sesiones_usadas: nuevasSesiones });
     }
 
@@ -1523,11 +1534,11 @@ export function AuthProvider({ children }) {
       return { ok: false, mensaje: 'No se pudo inscribir: ' + error.message };
 
     const restantesAntes = sesionesRestantes(alumno);
-    const nuevasSesiones = (alumno.sesiones_usadas || 0) + 1;
-    await supabase
-      .from('usuarios')
-      .update({ sesiones_usadas: nuevasSesiones })
-      .eq('id', usuarioId);
+    const { nuevo: nuevasSesiones } = await moverSesiones(
+      usuarioId,
+      1,
+      (alumno.sesiones_usadas || 0) + 1
+    );
     setUsuarios((prev) =>
       prev.map((u) =>
         u.id === usuarioId ? { ...u, sesiones_usadas: nuevasSesiones } : u
@@ -1586,11 +1597,11 @@ export function AuthProvider({ children }) {
 
     const usuarioAfectado = usuarios.find((u) => u.id === reserva.usuario_id);
     if (usuarioAfectado) {
-      const nuevasSesiones = Math.max(0, usuarioAfectado.sesiones_usadas - 1);
-      await supabase
-        .from('usuarios')
-        .update({ sesiones_usadas: nuevasSesiones })
-        .eq('id', usuarioAfectado.id);
+      const { nuevo: nuevasSesiones } = await moverSesiones(
+        usuarioAfectado.id,
+        -1,
+        Math.max(0, (usuarioAfectado.sesiones_usadas || 0) - 1)
+      );
       setUsuarios((prev) =>
         prev.map((u) =>
           u.id === usuarioAfectado.id
@@ -1673,6 +1684,27 @@ export function AuthProvider({ children }) {
     );
     await supabase.from('lista_espera').delete().eq('id', primero.id);
     setListaEspera((prev) => prev.filter((l) => l.id !== primero.id));
+  }
+
+  // Corrección manual del admin: deja las sesiones usadas y las extra en el número que indique.
+  async function ajustarSesiones(usuarioId, { usadas, extra }) {
+    const usuario = usuarios.find((u) => u.id === usuarioId);
+    if (!usuario) return { ok: false, mensaje: 'Alumno no encontrado.' };
+    const cambios = {
+      sesiones_usadas: Math.max(0, Math.round(Number(usadas) || 0)),
+      sesiones_extra: Math.max(0, Math.round(Number(extra) || 0)),
+    };
+    const { error } = await supabase.from('usuarios').update(cambios).eq('id', usuarioId);
+    if (error) return { ok: false, mensaje: 'No se pudo guardar: ' + error.message };
+    registrarActividad(
+      'Sesiones corregidas',
+      `${usuario.nombre} · usadas ${usuario.sesiones_usadas || 0}→${cambios.sesiones_usadas}, extra ${
+        usuario.sesiones_extra || 0
+      }→${cambios.sesiones_extra}`
+    );
+    setUsuarios((prev) => prev.map((u) => (u.id === usuarioId ? { ...u, ...cambios } : u)));
+    if (usuarioActual?.id === usuarioId) syncUsuario({ ...usuarioActual, ...cambios });
+    return { ok: true, mensaje: 'Sesiones actualizadas.' };
   }
 
   async function agregarSesionesExtra(usuarioId, cantidad) {
@@ -1916,11 +1948,22 @@ export function AuthProvider({ children }) {
     if (error)
       return { ok: false, mensaje: 'Error al registrar: ' + error.message };
 
+    // Ya no se necesita aprobación: si la cuenta quedó con sesión abierta, entra directo a la app.
+    if (authData.session) {
+      const yo = await cargarDatos(authData.user.id);
+      if (yo && yo.estado === 'activo') {
+        return {
+          ok: true,
+          vinculado: true,
+          mensaje: `¡Bienvenido/a${yo.nombre ? ', ' + yo.nombre.split(' ')[0] : ''}! Tu cuenta está lista.`,
+        };
+      }
+    }
+
     await cerrarSesionLocal();
     return {
       ok: true,
-      mensaje:
-        'Cuenta creada. Si ya eras alumno de CED&S, no necesitas aprobación: entra con tu correo y contraseña y verás tu plan y tus pagos. Si eres nuevo, el gimnasio aprobará tu cuenta.',
+      mensaje: '¡Cuenta creada! Ya puedes entrar con tu correo y contraseña.',
     };
   }
 
@@ -3014,11 +3057,11 @@ export function AuthProvider({ children }) {
     if (error)
       return { ok: false, mensaje: 'No se pudo agregar: ' + error.message };
     setReservas((prev) => [...prev, data]);
-    const nuevas = (alumno.sesiones_usadas || 0) + 1;
-    await supabase
-      .from('usuarios')
-      .update({ sesiones_usadas: nuevas })
-      .eq('id', usuarioId);
+    const { nuevo: nuevas } = await moverSesiones(
+      usuarioId,
+      1,
+      (alumno.sesiones_usadas || 0) + 1
+    );
     setUsuarios((prev) =>
       prev.map((u) =>
         u.id === usuarioId ? { ...u, sesiones_usadas: nuevas } : u
@@ -3978,11 +4021,11 @@ export function AuthProvider({ children }) {
 
       const usuarioAfectado = usuarios.find((u) => u.id === r.usuario_id);
       if (usuarioAfectado) {
-        const nuevasSesiones = Math.max(0, usuarioAfectado.sesiones_usadas - 1);
-        await supabase
-          .from('usuarios')
-          .update({ sesiones_usadas: nuevasSesiones })
-          .eq('id', usuarioAfectado.id);
+        const { nuevo: nuevasSesiones } = await moverSesiones(
+          usuarioAfectado.id,
+          -1,
+          Math.max(0, (usuarioAfectado.sesiones_usadas || 0) - 1)
+        );
         setUsuarios((prev) =>
           prev.map((u) =>
             u.id === usuarioAfectado.id
@@ -4505,6 +4548,7 @@ export function AuthProvider({ children }) {
         aprobarSolicitudFueraPlazo,
         rechazarSolicitudFueraPlazo,
         agregarSesionesExtra,
+        ajustarSesiones,
         actualizarNoticia,
         desactivarUsuario,
         reactivarUsuario,
