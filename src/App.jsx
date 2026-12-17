@@ -8,6 +8,7 @@ import InstalarApp from './components/InstalarApp';
 import Bienvenida from './components/Bienvenida';
 import AvisoCumpleanos from './components/Cumpleanos';
 import Login from './pages/Login';
+import { LOGO_CEDS_WORDMARK } from './assets/logoWordmark';
 import NuevaContrasena from './pages/NuevaContrasena';
 
 // Carga perezosa: cada pantalla se descarga solo cuando el usuario entra a ella,
@@ -65,6 +66,7 @@ const SolicitudesPrueba = lazySeguro(() =>
   import('./pages/admin/SolicitudesPrueba')
 );
 const Vitrina = lazySeguro(() => import('./pages/Vitrina'));
+const Comercial = lazySeguro(() => import('./pages/comercial/Comercial'));
 const SeguimientoPersonal = lazySeguro(() =>
   import('./pages/SeguimientoPersonal')
 );
@@ -75,6 +77,12 @@ const SeguimientoPersonal = lazySeguro(() =>
 function SoloEquipo({ children }) {
   const { usuarioActual } = useAuth();
   const ok = usuarioActual && (usuarioActual.rol === 'coach' || usuarioActual.rol === 'head_coach');
+  return ok ? children : <Navigate to="/general" replace />;
+}
+// Comercial y admin
+function SoloComercial({ children }) {
+  const { usuarioActual } = useAuth();
+  const ok = usuarioActual && (usuarioActual.rol === 'comercial' || usuarioActual.rol === 'head_coach');
   return ok ? children : <Navigate to="/general" replace />;
 }
 function SoloAdmin({ children }) {
@@ -93,6 +101,7 @@ function CargandoPantalla() {
 function inicioSegunRol(rol) {
   if (rol === 'head_coach') return '/dashboard';
   if (rol === 'coach') return '/mis-clases';
+  if (rol === 'comercial') return '/comercial';
   return '/general';
 }
 
@@ -133,7 +142,8 @@ function AppShell() {
           {/* Head Coach / Admin */}
           <Route path="/dashboard" element={<SoloAdmin><Dashboard /></SoloAdmin>} />
           <Route path="/usuarios" element={<SoloAdmin><Usuarios /></SoloAdmin>} />
-          <Route path="/usuarios/:usuarioId" element={<SoloAdmin><PerfilAlumno /></SoloAdmin>} />
+          <Route path="/usuarios/:usuarioId" element={<SoloComercial><PerfilAlumno /></SoloComercial>} />
+          <Route path="/comercial" element={<SoloComercial><Comercial /></SoloComercial>} />
           <Route path="/ingreso-detalle" element={<SoloAdmin><IngresoDetalle /></SoloAdmin>} />
           <Route path="/ingresos-graficos" element={<SoloAdmin><IngresosGraficos /></SoloAdmin>} />
           <Route path="/finanzas" element={<SoloAdmin><Finanzas /></SoloAdmin>} />
@@ -143,7 +153,7 @@ function AppShell() {
           <Route path="/actividad" element={<SoloAdmin><Actividad /></SoloAdmin>} />
           <Route path="/pago-coaches" element={<SoloAdmin><PagoCoaches /></SoloAdmin>} />
           <Route path="/clases-realizadas" element={<SoloAdmin><ClasesRealizadas /></SoloAdmin>} />
-          <Route path="/pruebas" element={<SoloAdmin><SolicitudesPrueba /></SoloAdmin>} />
+          <Route path="/pruebas" element={<SoloComercial><SolicitudesPrueba /></SoloComercial>} />
           <Route
             path="/seguimiento"
             element={<Navigate to="/renovaciones?tab=sin_venir" replace />}
@@ -198,9 +208,7 @@ function AppShell() {
 function Arrancando() {
   return (
     <div className="min-h-screen bg-ink flex flex-col items-center justify-center gap-5">
-      <p className="text-white text-2xl font-bold tracking-wide">
-        CED<span className="text-cyan-brand">&amp;</span>S
-      </p>
+      <img src={LOGO_CEDS_WORDMARK} alt="CED&S" className="w-56 h-auto" />
       <div className="w-8 h-8 border-2 border-cyan-brand/30 border-t-cyan-brand rounded-full animate-spin" />
     </div>
   );

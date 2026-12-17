@@ -79,7 +79,7 @@ export default function Gimnasio() {
           <img
             src={LOGO_CEDS_WORDMARK}
             alt={info.nombre || 'CED&S'}
-            className="w-[130px] h-auto"
+            className="w-[180px] h-auto"
           />
           <p className="text-white/70 text-sm mt-4">
             Aquí estamos para ayudarte. ¡Te esperamos! 💪

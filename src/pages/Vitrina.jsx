@@ -178,7 +178,7 @@ export default function Vitrina({ conSesion = false }) {
       {/* Barra superior */}
       <header className="sticky top-0 z-30 bg-ink/85 backdrop-blur border-b border-white/[0.06]">
         <div className="max-w-3xl mx-auto px-4 h-14 flex items-center justify-between">
-          <img src={LOGO_CEDS_WORDMARK} alt={gim.nombre || 'CED&S'} className="h-7 w-auto" />
+          <img src={LOGO_CEDS_WORDMARK} alt={gim.nombre || 'CED&S'} className="h-9 w-auto" />
           <a
             href={conSesion ? '/' : '/login'}
             className="flex items-center gap-1.5 text-sm font-semibold text-cyan-brand border border-cyan-brand/50 bg-cyan-brand/10 rounded-full px-4 py-2"

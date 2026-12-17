@@ -7,6 +7,7 @@ import { EvaluacionPendiente } from '../components/EvaluarClase';
 import SaludoCumpleanos from '../components/SaludoCumpleanos';
 import MensajesFiestas from '../components/MensajesFiestas';
 import { PedirCumpleanos } from '../components/Cumpleanos';
+import { LogroReciente } from '../components/CompartirEntreno';
 import {
   MessageCircle,
   Plus,
@@ -664,6 +665,7 @@ export default function General() {
       <SaludoCumpleanos />
       <MensajesFiestas />
       <PedirCumpleanos />
+      <LogroReciente />
       <EvaluacionPendiente />
       <BannerHiit />
       {/* Muro de noticias */}

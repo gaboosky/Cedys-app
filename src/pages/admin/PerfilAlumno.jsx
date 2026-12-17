@@ -52,7 +52,11 @@ export default function PerfilAlumno() {
     obtenerProgreso,
     agregarProgresoAdmin,
     registrosPeso,
+    usuarioActual,
   } = useAuth();
+  // La comercial ve la ficha pero no rutinas ni cargas, y vuelve a su pantalla
+  const esComercial = usuarioActual?.rol === 'comercial';
+  const volver = () => (esComercial ? navigate(-1) : navigate('/usuarios'));
 
   const usuario = usuarios.find((u) => u.id === usuarioId);
 
@@ -100,10 +104,10 @@ export default function PerfilAlumno() {
       <div className="min-h-screen bg-ink pb-24 px-6 pt-6">
         <p className="text-white/40 text-sm">No encontré a este alumno.</p>
         <button
-          onClick={() => navigate('/usuarios')}
+          onClick={volver}
           className="text-cyan-brand text-sm mt-3"
         >
-          Volver a Usuarios
+          Volver
         </button>
       </div>
     );
@@ -222,10 +226,10 @@ export default function PerfilAlumno() {
   return (
     <div className="min-h-screen bg-ink pb-24 px-6 pt-6">
       <button
-        onClick={() => navigate('/usuarios')}
+        onClick={volver}
         className="flex items-center gap-1.5 text-white/50 text-sm mb-4"
       >
-        <ArrowLeft size={16} /> Usuarios
+        <ArrowLeft size={16} /> {esComercial ? 'Volver' : 'Usuarios'}
       </button>
 
       <div className="flex items-center gap-3 mb-6">
@@ -418,6 +422,8 @@ export default function PerfilAlumno() {
         )}
       </div>
 
+      {!esComercial && (
+        <>
       {/* --- Rutina --- */}
       <div className="bg-white/[0.04] border border-white/10 rounded-2xl p-4">
         <p className="text-white/40 text-xs uppercase tracking-wide mb-2">
@@ -536,6 +542,9 @@ export default function PerfilAlumno() {
 
       {/* --- Progreso de cargas --- */}
       <ProgresoCargas registros={registrosPeso || []} usuarioId={usuario?.id} />
+
+        </>
+      )}
 
       {/* --- Historial de clases --- */}
       <div className="bg-white/[0.04] border border-white/10 rounded-2xl p-4 mt-4">

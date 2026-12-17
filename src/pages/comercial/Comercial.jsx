@@ -1,0 +1,752 @@
+import { useEffect, useMemo, useState } from 'react';
+import { useNavigate } from 'react-router-dom';
+import {
+  ChevronLeft,
+  ChevronRight,
+  MessageCircle,
+  CreditCard,
+  User,
+  Target,
+  Filter,
+  RefreshCw,
+  Check,
+  X,
+  Wallet,
+  Settings2,
+  CalendarDays,
+} from 'lucide-react';
+import { useAuth } from '../../context/AuthContext';
+import { supabase } from '../../lib/supabase';
+import {
+  formatearPesos,
+  hoyLocalISO,
+  mesActualKey,
+  nombreMes,
+  sumarMeses,
+  vencimientoDe,
+  sumarDias,
+} from '../../lib/ingresos';
+import { numeroWhatsapp } from '../../lib/seguimiento';
+import FormularioPago from '../../components/FormularioPago';
+
+// Pantalla del perfil Comercial: KPIs de venta, personas por gestionar y comisiones.
+// El admin ve lo mismo eligiendo a la persona, más la sección para pagar comisiones.
+
+const primerNombre = (n) => String(n || '').trim().split(/\s+/)[0] || '';
+const fechaCorta = (iso) =>
+  iso
+    ? new Date(iso + 'T12:00:00').toLocaleDateString('es-CL', { day: 'numeric', month: 'short' }).replace('.', '')
+    : '';
+const neto = (monto) => Math.round((Number(monto) || 0) / 1.19);
+
+function haceCuanto(ts) {
+  if (!ts) return '';
+  const dias = Math.floor((Date.now() - new Date(ts).getTime()) / 86400000);
+  if (dias <= 0) return 'hoy';
+  if (dias === 1) return 'ayer';
+  return `hace ${dias} días`;
+}
+
+const MENSAJES = {
+  renovar: (u, x) =>
+    `¡Hola ${primerNombre(u.nombre)}! 👋 Te escribo de CED&S. Tu plan ${x.plan || ''} vence el ${fechaCorta(
+      x.vence
+    )}. ¿Te ayudo a renovarlo para que no pierdas tus clases? 💪`,
+  vencido: (u, x) =>
+    `¡Hola ${primerNombre(u.nombre)}! 👋 Te escribimos de CED&S, te echamos de menos 💙 Tu plan venció el ${fechaCorta(
+      x.vence
+    )}. ¿Quieres que te ayude a renovarlo y volver a entrenar?`,
+  sin_venir: (u) =>
+    `¡Hola ${primerNombre(u.nombre)}! 👋 Te escribo de CED&S. Hace unos días que no te vemos por el gimnasio, ¿todo bien? Si necesitas ayuda para agendar tus clases, aquí estoy 💪`,
+  exalumno: (u) =>
+    `¡Hola ${primerNombre(u.nombre)}! 👋 Te escribo de CED&S. Hace tiempo que no te vemos y te extrañamos 💙 ¿Cómo has estado? Si quieres volver, te ayudo a retomar con un plan que te acomode.`,
+  nuevo: (u) =>
+    `¡Hola ${primerNombre(u.nombre)}! 👋 Bienvenid@ a CED&S. Vi que te registraste en nuestra app, ¿te cuento sobre nuestros planes para que empieces a entrenar? 💪`,
+  prueba: (s) =>
+    `¡Hola ${primerNombre(s.nombre)}! 👋 Te escribo de CED&S por tu clase de prueba${
+      s.fecha ? ` del ${fechaCorta(s.fecha)}${s.hora ? ` a las ${s.hora}` : ''}` : ''
+    }. ¿Te confirmo tu hora? Cualquier duda me escribes 💪`,
+};
+
+const LISTAS = [
+  { v: 'renovar', t: 'Por renovar', d: 'Vencen en 7 días' },
+  { v: 'vencido', t: 'Vencidos', d: 'Hace 30 días o menos' },
+  { v: 'pruebas', t: 'Pruebas', d: 'Sin contactar' },
+  { v: 'nuevo', t: 'Nuevos', d: 'Registrados sin plan' },
+  { v: 'sin_venir', t: 'No vienen', d: 'Plan vigente, +10 días' },
+  { v: 'exalumno', t: 'Exalumnos', d: 'Vencidos hace +30 días' },
+];
+
+const NOMBRES_DIA = ['Domingo', 'Lunes', 'Martes', 'Miércoles', 'Jueves', 'Viernes', 'Sábado'];
+const pad2 = (n) => String(n).padStart(2, '0');
+const isoDe = (d) => `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}`;
+
+// Ocupación por día y hora: promedio de las últimas 4 semanas y cupos de la próxima clase.
+// Junta los horarios fijos (se repiten cada semana) y los de fecha única (como el HIIT).
+function ocupacionDeClases({ horarios, reservas, horarioEstaCancelado, pruebasEn, hoy }) {
+  const porClase = {};
+  for (const r of reservas || []) {
+    const k = r.horario_id + '_' + r.fecha;
+    porClase[k] = (porClase[k] || 0) + 1;
+  }
+  const ocupados = (h, f) => (porClase[h.id + '_' + f] || 0) + (pruebasEn ? pruebasEn(h.id, f) : 0);
+  const base = new Date(hoy + 'T12:00:00');
+  const hace28 = isoDe(new Date(base.getTime() - 28 * 86400000));
+  const grupos = {};
+  const agregar = (h, f) => {
+    if (horarioEstaCancelado?.(h.id, f)) return;
+    const k = `${h.tipo === 'hiit' ? 'hiit' : 'normal'}_${h.dia}_${String(h.hora).slice(0, 5)}`;
+    const g = (grupos[k] = grupos[k] || { h, suma: 0, veces: 0, cupoSuma: 0, proxima: null });
+    if (f < hoy) {
+      if (f < hace28) return;
+      g.suma += ocupados(h, f);
+      g.cupoSuma += h.cupo_max;
+      g.veces += 1;
+    } else if (!g.proxima || f < g.proxima.fecha) {
+      g.proxima = { fecha: f, libres: Math.max(0, h.cupo_max - ocupados(h, f)) };
+    }
+  };
+  for (const h of horarios || []) {
+    if (!h.cupo_max) continue;
+    if (h.fecha_unica) {
+      agregar(h, h.fecha_unica);
+      continue;
+    }
+    const diaNum = NOMBRES_DIA.indexOf(h.dia);
+    if (diaNum < 0) continue;
+    for (let i = -28; i <= 7; i++) {
+      const d = new Date(base);
+      d.setDate(d.getDate() + i);
+      if (d.getDay() === diaNum) agregar(h, isoDe(d));
+    }
+  }
+  return Object.values(grupos)
+    .filter((g) => g.veces > 0 || g.proxima)
+    .map((g) => ({
+      h: g.h,
+      promedio: g.veces ? g.suma / g.veces : 0,
+      pct: g.cupoSuma ? g.suma / g.cupoSuma : 0,
+      proxima: g.proxima,
+      veces: g.veces,
+    }));
+}
+
+function Tarjeta({ children, className = '' }) {
+  return <div className={`bg-white/[0.04] border border-white/10 rounded-2xl p-4 ${className}`}>{children}</div>;
+}
+
+export default function Comercial() {
+  const navigate = useNavigate();
+  const {
+    usuarioActual,
+    usuarios,
+    planes,
+    diasRenovacion,
+    reservas,
+    pagos,
+    solicitudesPrueba,
+    registrarGestion,
+    horarios,
+    horarioEstaCancelado,
+    pruebasEn,
+  } = useAuth();
+  const esAdmin = usuarioActual?.rol === 'head_coach';
+  const comerciales = usuarios.filter((u) => u.rol === 'comercial');
+  const [vendedorId, setVendedorId] = useState(() =>
+    esAdmin ? comerciales[0]?.id || '' : usuarioActual?.id
+  );
+  useEffect(() => {
+    if (esAdmin && !vendedorId && comerciales[0]) setVendedorId(comerciales[0].id);
+  }, [comerciales.length]);
+  const vendedor = usuarios.find((u) => u.id === vendedorId) || (esAdmin ? null : usuarioActual);
+
+  const [mes, setMes] = useState(mesActualKey());
+  const desde = `${mes}-01`;
+  const hasta = sumarDias(`${sumarMeses(mes, 1)}-01`, -1);
+  const hoy = hoyLocalISO();
+
+  const [config, setConfig] = useState({ comision_nueva_pct: 10, comision_renovacion_pct: 5, meta_ventas_nuevas: 10 });
+  const [kpis, setKpis] = useState(null);
+  const [gestiones, setGestiones] = useState([]);
+  const [pagada, setPagada] = useState(null);
+  const [cambiosPagos, setCambiosPagos] = useState({}); // ventas que el admin quitó
+  const [lista, setLista] = useState('renovar');
+  const [pagando, setPagando] = useState(null); // alumno al que se le registra el pago
+  const [aviso, setAviso] = useState(null);
+  const [vistaClases, setVistaClases] = useState('vacias'); // vacias | llenas
+  const [tipoClases, setTipoClases] = useState('normal'); // normal | hiit
+
+  useEffect(() => {
+    supabase
+      .from('configuracion_app')
+      .select('comision_nueva_pct, comision_renovacion_pct, meta_ventas_nuevas')
+      .eq('id', 'global')
+      .maybeSingle()
+      .then(({ data }) => data && setConfig(data));
+    supabase
+      .from('gestiones_comerciales')
+      .select('*')
+      .gte('creado_en', sumarDias(hoy, -90))
+      .order('creado_en', { ascending: false })
+      .then(({ data }) => setGestiones(data || []));
+  }, []);
+
+  useEffect(() => {
+    setKpis(null);
+    supabase.rpc('kpis_comerciales', { p_desde: desde, p_hasta: hasta }).then(({ data }) => setKpis(data || {}));
+  }, [desde, hasta]);
+
+  useEffect(() => {
+    setPagada(null);
+    if (!vendedorId) return;
+    supabase
+      .from('comisiones_pagadas')
+      .select('*')
+      .eq('vendedor_id', vendedorId)
+      .eq('mes', mes)
+      .maybeSingle()
+      .then(({ data }) => setPagada(data || false));
+  }, [vendedorId, mes]);
+
+  // ---- Ventas de la persona en el mes ----
+  const ventas = (pagos || [])
+    .map((p) => ({ ...p, ...(cambiosPagos[p.id] || {}) }))
+    .filter(
+      (p) =>
+        p.vendedor_id === vendedorId &&
+        p.comision_monto != null &&
+        p.fecha >= desde &&
+        p.fecha <= hasta
+    )
+    .sort((a, b) => b.fecha.localeCompare(a.fecha));
+  const nuevas = ventas.filter((p) => p.comision_tipo === 'nueva');
+  const renovaciones = ventas.filter((p) => p.comision_tipo === 'renovacion');
+  const comisionTotal = ventas.reduce((s, p) => s + (Number(p.comision_monto) || 0), 0);
+  const meta = Number(config.meta_ventas_nuevas) || 0;
+  const nombreDe = (id) => usuarios.find((u) => String(u.id) === String(id))?.nombre || 'Alumno';
+
+  // ---- Última visita y última gestión ----
+  const ultimaVisita = useMemo(() => {
+    const m = {};
+    for (const r of reservas || []) {
+      if (r.fecha > hoy) continue;
+      if (!m[r.usuario_id] || r.fecha > m[r.usuario_id]) m[r.usuario_id] = r.fecha;
+    }
+    return m;
+  }, [reservas, hoy]);
+  const ultimaGestion = useMemo(() => {
+    const m = {};
+    for (const g of gestiones) {
+      const k = g.usuario_id ? 'u' + g.usuario_id : 's' + g.solicitud_id;
+      if (!m[k]) m[k] = g;
+    }
+    return m;
+  }, [gestiones]);
+  const contactosMes = gestiones.filter(
+    (g) => g.vendedor_id === vendedorId && g.creado_en.slice(0, 7) === mes
+  ).length;
+
+  // ---- Personas por gestionar (situación de hoy) ----
+  const listas = useMemo(() => {
+    const r = { renovar: [], vencido: [], sin_venir: [], exalumno: [], nuevo: [], pruebas: [] };
+    for (const u of usuarios) {
+      if (u.rol !== 'usuario' || u.estado === 'inactivo') continue;
+      const plan = u.plan_id ? planes[u.plan_id] : null;
+      if (!u.plan_id && !u.fecha_ultima_renovacion) {
+        r.nuevo.push({ u, detalle: 'Se registró y aún no tiene plan' });
+        continue;
+      }
+      const v = vencimientoDe(u, planes, diasRenovacion);
+      if (!v) continue;
+      const x = { plan: plan?.nombre, vence: v.vence };
+      const visita = ultimaVisita[u.id];
+      if (v.dias >= 0 && v.dias <= 7)
+        r.renovar.push({ u, x, orden: v.dias, detalle: v.dias === 0 ? 'Vence hoy' : `Vence en ${v.dias} día${v.dias === 1 ? '' : 's'} · ${plan?.nombre || ''}` });
+      else if (v.dias < 0 && v.dias >= -30)
+        r.vencido.push({ u, x, orden: -v.dias, detalle: `Venció hace ${-v.dias} día${v.dias === -1 ? '' : 's'} · ${plan?.nombre || ''}` });
+      else if (v.dias < -30 && v.dias >= -365)
+        r.exalumno.push({ u, x, orden: -v.dias, detalle: `Venció el ${fechaCorta(v.vence)}` });
+      if (v.dias > 7) {
+        const sinVenir = visita ? Math.floor((new Date(hoy) - new Date(visita)) / 86400000) : null;
+        if (sinVenir === null || sinVenir >= 10)
+          r.sin_venir.push({ u, x, orden: -(sinVenir ?? 999), detalle: sinVenir === null ? 'No ha venido este período' : `No viene hace ${sinVenir} días` });
+      }
+    }
+    for (const s of solicitudesPrueba || []) {
+      if (!['pendiente', 'contactado', 'agendada'].includes(s.estado)) continue;
+      if (s.fecha && s.fecha < hoy) continue;
+      r.pruebas.push({
+        s,
+        orden: s.estado === 'pendiente' ? 0 : 1,
+        detalle: s.fecha ? `Prueba el ${fechaCorta(s.fecha)}${s.hora ? ' · ' + s.hora : ''}` : 'Pidió clase de prueba',
+      });
+    }
+    for (const k of Object.keys(r)) r[k].sort((a, b) => (a.orden ?? 0) - (b.orden ?? 0));
+    return r;
+  }, [usuarios, planes, diasRenovacion, ultimaVisita, solicitudesPrueba, hoy]);
+
+  async function contactar({ u, s, x }, tipoLista) {
+    const res = await registrarGestion({ usuarioId: u?.id || null, solicitudId: s?.id || null, tipo: 'whatsapp', nota: tipoLista });
+    if (res?.ok) setGestiones((prev) => [res.gestion, ...prev]);
+  }
+
+  // ---- Acciones del admin ----
+  async function quitarVenta(p) {
+    const { error } = await supabase
+      .from('pagos')
+      .update({ vendedor_id: null, vendedor_manual: true })
+      .eq('id', p.id);
+    if (error) return setAviso({ ok: false, t: 'No se pudo quitar: ' + error.message });
+    setCambiosPagos((prev) => ({ ...prev, [p.id]: { vendedor_id: null, comision_monto: null } }));
+  }
+  async function marcarPagada() {
+    const { data, error } = await supabase
+      .from('comisiones_pagadas')
+      .insert({ vendedor_id: vendedorId, mes, monto: comisionTotal, pagado_por: usuarioActual?.nombre || null })
+      .select()
+      .single();
+    if (error) return setAviso({ ok: false, t: 'No se pudo guardar: ' + error.message });
+    setPagada(data);
+  }
+  async function desmarcarPagada() {
+    if (!pagada) return;
+    const { error } = await supabase.from('comisiones_pagadas').delete().eq('id', pagada.id);
+    if (!error) setPagada(false);
+  }
+  async function guardarConfig(cambios) {
+    const nuevo = { ...config, ...cambios };
+    setConfig(nuevo);
+    const { error } = await supabase
+      .from('configuracion_app')
+      .update({
+        comision_nueva_pct: Number(nuevo.comision_nueva_pct) || 0,
+        comision_renovacion_pct: Number(nuevo.comision_renovacion_pct) || 0,
+        meta_ventas_nuevas: Number(nuevo.meta_ventas_nuevas) || 0,
+      })
+      .eq('id', 'global');
+    setAviso(error ? { ok: false, t: 'No se pudo guardar: ' + error.message } : { ok: true, t: 'Guardado.' });
+    setTimeout(() => setAviso(null), 2000);
+  }
+
+  if (esAdmin && comerciales.length === 0) {
+    return (
+      <div className="min-h-screen bg-ink px-5 pt-6 pb-28">
+        <p className="font-display text-3xl text-white">Comercial</p>
+        <Tarjeta className="mt-4">
+          <p className="text-white/70 text-sm">
+            Todavía nadie tiene el perfil Comercial. Para dárselo a alguien: Usuarios → menú de la persona → "Cambiar
+            rol" → Comercial.
+          </p>
+        </Tarjeta>
+      </div>
+    );
+  }
+
+  const ocupacion = ocupacionDeClases({ horarios, reservas, horarioEstaCancelado, pruebasEn, hoy }).filter((o) =>
+    tipoClases === 'hiit' ? o.h.tipo === 'hiit' : o.h.tipo !== 'hiit'
+  );
+  const clasesOrdenadas = [...ocupacion]
+    .sort((a, b) => (vistaClases === 'vacias' ? a.pct - b.pct : b.pct - a.pct))
+    .slice(0, 6);
+  const promedioGeneral = ocupacion.length
+    ? ocupacion.reduce((s, o) => s + o.pct, 0) / ocupacion.length
+    : null;
+
+  const conversion = kpis?.pruebas ? Math.round(((kpis.pruebas_compraron || 0) / kpis.pruebas) * 100) : null;
+  const tasaRenov = kpis?.vencian ? Math.round(((kpis.renovaron || 0) / kpis.vencian) * 100) : null;
+  const filas = listas[lista] || [];
+
+  return (
+    <div className="min-h-screen bg-ink px-5 pt-6 pb-28">
+      <div className="flex items-end justify-between gap-3">
+        <div>
+          <p className="font-display text-3xl text-white leading-tight">
+            {esAdmin ? 'Comercial' : `Hola, ${primerNombre(usuarioActual?.nombre)}`}
+          </p>
+          <p className="text-white/40 text-xs mt-1">Ventas, personas por gestionar y comisiones</p>
+        </div>
+      </div>
+
+      {esAdmin && comerciales.length > 1 && (
+        <select
+          value={vendedorId}
+          onChange={(e) => setVendedorId(e.target.value)}
+          className="mt-3 w-full bg-black/30 border border-white/10 rounded-lg px-3 py-2 text-white text-sm"
+        >
+          {comerciales.map((c) => (
+            <option key={c.id} value={c.id}>
+              {c.nombre}
+            </option>
+          ))}
+        </select>
+      )}
+      {esAdmin && comerciales.length === 1 && (
+        <p className="text-white/60 text-sm mt-2">Viendo a {vendedor?.nombre}</p>
+      )}
+
+      {/* Mes */}
+      <div className="flex items-center justify-between mt-4 mb-3">
+        <button onClick={() => setMes(sumarMeses(mes, -1))} className="p-2 rounded-lg bg-white/[0.06] text-white/70" aria-label="Mes anterior">
+          <ChevronLeft size={18} />
+        </button>
+        <p className="text-white font-semibold">{nombreMes(mes)}</p>
+        <button
+          onClick={() => setMes(sumarMeses(mes, 1))}
+          disabled={mes >= mesActualKey()}
+          className="p-2 rounded-lg bg-white/[0.06] text-white/70 disabled:opacity-30"
+          aria-label="Mes siguiente"
+        >
+          <ChevronRight size={18} />
+        </button>
+      </div>
+
+      {/* Comisión del mes */}
+      <div className="relative overflow-hidden rounded-3xl border border-cyan-brand/30 bg-gradient-to-br from-[#06343d] via-[#0b1b1f] to-ink p-5">
+        <p className="text-cyan-brand text-[11px] font-semibold tracking-[0.2em] uppercase">Comisión del mes</p>
+        <p className="font-display text-5xl text-white mt-1">{formatearPesos(comisionTotal)}</p>
+        <p className="text-white/45 text-xs mt-1">
+          {config.comision_nueva_pct}% ventas nuevas · {config.comision_renovacion_pct}% renovaciones · sobre el monto sin IVA
+        </p>
+        <div className="grid grid-cols-2 gap-2 mt-4">
+          <div className="bg-black/25 rounded-2xl px-3 py-2.5">
+            <p className="font-display text-3xl text-white leading-none">{nuevas.length}</p>
+            <p className="text-white/50 text-[11px] mt-1">Ventas nuevas · {formatearPesos(nuevas.reduce((s, p) => s + neto(p.monto), 0))} neto</p>
+          </div>
+          <div className="bg-black/25 rounded-2xl px-3 py-2.5">
+            <p className="font-display text-3xl text-white leading-none">{renovaciones.length}</p>
+            <p className="text-white/50 text-[11px] mt-1">Renovaciones · {formatearPesos(renovaciones.reduce((s, p) => s + neto(p.monto), 0))} neto</p>
+          </div>
+        </div>
+        {pagada && (
+          <p className="text-cyan-brand text-xs mt-3 flex items-center gap-1.5">
+            <Check size={14} /> Comisión pagada el {fechaCorta(pagada.pagado_en.slice(0, 10))} ({formatearPesos(pagada.monto)})
+          </p>
+        )}
+      </div>
+
+      {/* Meta, embudo y renovación */}
+      <div className="grid grid-cols-1 gap-3 mt-3">
+        {meta > 0 && (
+          <Tarjeta>
+            <p className="text-white/50 text-xs flex items-center gap-1.5"><Target size={14} className="text-cyan-brand" /> Meta de ventas nuevas</p>
+            <div className="flex items-end justify-between mt-1">
+              <p className="font-display text-3xl text-white">{nuevas.length}<span className="text-white/35 text-xl"> / {meta}</span></p>
+              <p className="text-white/50 text-xs">{nuevas.length >= meta ? '¡Meta cumplida! 🎉' : `Faltan ${meta - nuevas.length}`}</p>
+            </div>
+            <div className="h-2 rounded-full bg-white/10 mt-2 overflow-hidden">
+              <div className="h-full bg-cyan-brand rounded-full" style={{ width: `${Math.min(100, (nuevas.length / meta) * 100)}%` }} />
+            </div>
+          </Tarjeta>
+        )}
+        <div className="grid grid-cols-2 gap-3">
+          <Tarjeta>
+            <p className="text-white/50 text-xs flex items-center gap-1.5"><Filter size={14} className="text-cyan-brand" /> Clases de prueba</p>
+            {kpis ? (
+              <>
+                <p className="font-display text-3xl text-white mt-1">{conversion === null ? '—' : `${conversion}%`}</p>
+                <p className="text-white/45 text-[11px]">compraron</p>
+                <p className="text-white/70 text-xs mt-2 leading-relaxed">
+                  {kpis.pruebas || 0} agendadas<br />→ {kpis.pruebas_vinieron || 0} vinieron<br />→ {kpis.pruebas_compraron || 0} compraron
+                </p>
+              </>
+            ) : (
+              <p className="text-white/30 text-sm mt-2">…</p>
+            )}
+          </Tarjeta>
+          <Tarjeta>
+            <p className="text-white/50 text-xs flex items-center gap-1.5"><RefreshCw size={14} className="text-cyan-brand" /> Renovación</p>
+            {kpis ? (
+              <>
+                <p className="font-display text-3xl text-white mt-1">{tasaRenov === null ? '—' : `${tasaRenov}%`}</p>
+                <p className="text-white/45 text-[11px]">del gimnasio</p>
+                <p className="text-white/70 text-xs mt-2 leading-relaxed">
+                  {kpis.renovaron || 0} de {kpis.vencian || 0} que vencían este mes renovaron
+                </p>
+              </>
+            ) : (
+              <p className="text-white/30 text-sm mt-2">…</p>
+            )}
+          </Tarjeta>
+        </div>
+        <p className="text-white/35 text-[11px] -mt-1">
+          {contactosMes} contacto{contactosMes === 1 ? '' : 's'} por WhatsApp registrado{contactosMes === 1 ? '' : 's'} este mes
+        </p>
+      </div>
+
+      {/* Personas por gestionar */}
+      {mes === mesActualKey() && (
+        <>
+          <p className="text-white font-semibold mt-6 mb-2">Personas por gestionar</p>
+          <div className="flex gap-2 overflow-x-auto pb-1 -mx-5 px-5">
+            {LISTAS.map((l) => (
+              <button
+                key={l.v}
+                onClick={() => setLista(l.v)}
+                className={`shrink-0 rounded-xl border px-3 py-2 text-left ${
+                  lista === l.v ? 'border-cyan-brand bg-cyan-brand/10' : 'border-white/10 bg-white/[0.03]'
+                }`}
+              >
+                <p className="text-white text-sm font-semibold">
+                  {l.t} <span className="text-cyan-brand">{listas[l.v].length}</span>
+                </p>
+                <p className="text-white/40 text-[10px]">{l.d}</p>
+              </button>
+            ))}
+          </div>
+          <div className="mt-3 flex flex-col gap-2">
+            {filas.length === 0 && <p className="text-white/40 text-sm">No hay nadie en esta lista 🙌</p>}
+            {filas.map((f) => {
+              const persona = f.u || f.s;
+              const g = ultimaGestion[f.u ? 'u' + f.u.id : 's' + f.s.id];
+              const tel = numeroWhatsapp(persona.telefono);
+              const texto = f.u ? MENSAJES[lista](f.u, f.x || {}) : MENSAJES.prueba(f.s);
+              return (
+                <div key={(f.u ? 'u' : 's') + persona.id} className="bg-white/[0.04] border border-white/10 rounded-2xl px-3.5 py-3">
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="min-w-0">
+                      <p className="text-white text-sm font-medium truncate">{persona.nombre}</p>
+                      <p className="text-white/45 text-xs">{f.detalle}</p>
+                      {g && (
+                        <p className="text-cyan-brand/80 text-[11px] mt-0.5">
+                          Contactado {haceCuanto(g.creado_en)}
+                          {g.vendedor_id !== vendedorId ? ` por ${primerNombre(nombreDe(g.vendedor_id))}` : ''}
+                        </p>
+                      )}
+                    </div>
+                  </div>
+                  <div className="flex gap-2 mt-2.5">
+                    {tel ? (
+                      <a
+                        href={`https://wa.me/${tel}?text=${encodeURIComponent(texto)}`}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        onClick={() => contactar(f, lista)}
+                        className="flex-1 flex items-center justify-center gap-1.5 bg-[#25D366] text-white font-semibold rounded-lg py-2 text-xs"
+                      >
+                        <MessageCircle size={14} /> WhatsApp
+                      </a>
+                    ) : (
+                      <span className="flex-1 text-center text-white/30 text-xs py-2">Sin teléfono</span>
+                    )}
+                    {f.u && (
+                      <>
+                        <button
+                          onClick={() => setPagando(f.u)}
+                          className="flex items-center justify-center gap-1.5 bg-cyan-brand/15 text-cyan-brand font-semibold rounded-lg px-3 py-2 text-xs"
+                        >
+                          <CreditCard size={14} /> Pago
+                        </button>
+                        <button
+                          onClick={() => navigate(`/usuarios/${f.u.id}`)}
+                          className="flex items-center justify-center bg-white/10 text-white rounded-lg px-3 py-2"
+                          aria-label="Ver ficha"
+                        >
+                          <User size={14} />
+                        </button>
+                      </>
+                    )}
+                    {f.s && (
+                      <button
+                        onClick={() => navigate('/pruebas')}
+                        className="flex items-center justify-center gap-1.5 bg-white/10 text-white rounded-lg px-3 py-2 text-xs"
+                      >
+                        Ver prueba
+                      </button>
+                    )}
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+          <p className="text-white/35 text-[11px] mt-2">
+            Al apretar WhatsApp queda registrado el contacto. Si esa persona paga en los próximos 30 días, la venta queda a
+            tu nombre aunque el pago lo registre otra persona.
+          </p>
+        </>
+      )}
+
+      {/* Ocupación de clases: dónde hay cupos para vender */}
+      <p className="text-white font-semibold mt-6 mb-1 flex items-center gap-2">
+        <CalendarDays size={16} className="text-cyan-brand" /> Ocupación de clases
+      </p>
+      <p className="text-white/40 text-xs mb-2">
+        Promedio de las últimas 4 semanas
+        {promedioGeneral !== null ? ` · las clases van al ${Math.round(promedioGeneral * 100)}% en promedio` : ''}
+      </p>
+      <div className="flex gap-2 mb-2">
+        <div className="flex flex-1 bg-black/20 border border-white/10 rounded-lg p-1">
+          {[
+            ['vacias', 'Más vacías'],
+            ['llenas', 'Más llenas'],
+          ].map(([v, t]) => (
+            <button
+              key={v}
+              onClick={() => setVistaClases(v)}
+              className={`flex-1 py-1.5 rounded-md text-xs font-medium ${
+                vistaClases === v ? 'bg-cyan-brand text-ink' : 'text-white/50'
+              }`}
+            >
+              {t}
+            </button>
+          ))}
+        </div>
+        <div className="flex bg-black/20 border border-white/10 rounded-lg p-1">
+          {[
+            ['normal', 'Clases'],
+            ['hiit', 'HIIT'],
+          ].map(([v, t]) => (
+            <button
+              key={v}
+              onClick={() => setTipoClases(v)}
+              className={`px-3 py-1.5 rounded-md text-xs font-medium ${
+                tipoClases === v ? 'bg-white/15 text-white' : 'text-white/50'
+              }`}
+            >
+              {t}
+            </button>
+          ))}
+        </div>
+      </div>
+      <div className="flex flex-col gap-2">
+        {clasesOrdenadas.length === 0 && <p className="text-white/40 text-sm">No hay clases de este tipo.</p>}
+        {clasesOrdenadas.map((o) => {
+          const pct = Math.round(o.pct * 100);
+          const color = o.pct >= 0.85 ? 'bg-orange-400' : o.pct >= 0.5 ? 'bg-cyan-brand' : 'bg-pink-400';
+          return (
+            <div key={o.h.id} className="bg-white/[0.04] border border-white/10 rounded-2xl px-3.5 py-3">
+              <div className="flex items-center justify-between gap-2">
+                <p className="text-white text-sm font-medium">
+                  {o.h.dia} {String(o.h.hora).slice(0, 5)}
+                </p>
+                <p className="text-white/70 text-xs">
+                  {o.promedio.toFixed(1).replace('.', ',')} de {o.h.cupo_max} · <b>{pct}%</b>
+                </p>
+              </div>
+              <div className="h-1.5 rounded-full bg-white/10 mt-2 overflow-hidden">
+                <div className={`h-full rounded-full ${color}`} style={{ width: `${Math.min(100, pct)}%` }} />
+              </div>
+              {o.proxima && (
+                <p className={`text-[11px] mt-1.5 ${o.proxima.libres > 0 ? 'text-cyan-brand/90' : 'text-orange-300'}`}>
+                  Próxima: {fechaCorta(o.proxima.fecha)} ·{' '}
+                  {o.proxima.libres > 0
+                    ? `${o.proxima.libres} cupo${o.proxima.libres === 1 ? '' : 's'} libre${o.proxima.libres === 1 ? '' : 's'}`
+                    : 'llena'}
+                </p>
+              )}
+            </div>
+          );
+        })}
+      </div>
+      <p className="text-white/35 text-[11px] mt-2">
+        Las más vacías son las mejores para ofrecer clases de prueba y planes nuevos. Las más llenas conviene no
+        ofrecerlas a gente nueva.
+      </p>
+
+      {/* Detalle de ventas */}
+      <p className="text-white font-semibold mt-6 mb-2 flex items-center gap-2">
+        <Wallet size={16} className="text-cyan-brand" /> Ventas de {nombreMes(mes, { conAnio: false }).toLowerCase()}
+      </p>
+      <div className="flex flex-col divide-y divide-white/[0.06] border border-white/10 rounded-2xl overflow-hidden">
+        {ventas.length === 0 && <p className="text-white/40 text-sm px-3.5 py-3">Aún no hay ventas este mes.</p>}
+        {ventas.map((p) => (
+          <div key={p.id} className="flex items-center gap-3 px-3.5 py-2.5">
+            <div className="flex-1 min-w-0">
+              <p className="text-white text-sm truncate">{nombreDe(p.usuario_id)}</p>
+              <p className="text-white/40 text-[11px]">
+                {fechaCorta(p.fecha)} · {p.comision_tipo === 'nueva' ? 'Venta nueva' : 'Renovación'} · {formatearPesos(p.monto)} ({formatearPesos(neto(p.monto))} neto) · {p.comision_pct}%
+              </p>
+            </div>
+            <p className="text-cyan-brand text-sm font-semibold">{formatearPesos(p.comision_monto)}</p>
+            {esAdmin && !pagada && (
+              <button onClick={() => quitarVenta(p)} className="p-1 text-white/30" aria-label="Quitar de sus ventas" title="Quitar de sus ventas">
+                <X size={15} />
+              </button>
+            )}
+          </div>
+        ))}
+        {ventas.length > 0 && (
+          <div className="flex items-center justify-between px-3.5 py-2.5 bg-white/[0.03]">
+            <p className="text-white/70 text-sm">Total comisión</p>
+            <p className="text-white font-semibold">{formatearPesos(comisionTotal)}</p>
+          </div>
+        )}
+      </div>
+
+      {/* Solo admin: pagar comisión y ajustes */}
+      {esAdmin && (
+        <>
+          <Tarjeta className="mt-3">
+            {pagada ? (
+              <div className="flex items-center justify-between gap-3">
+                <p className="text-cyan-brand text-sm flex items-center gap-1.5">
+                  <Check size={15} /> Pagado {formatearPesos(pagada.monto)} el {fechaCorta(pagada.pagado_en.slice(0, 10))}
+                  {pagada.pagado_por ? ` por ${primerNombre(pagada.pagado_por)}` : ''}
+                </p>
+                <button onClick={desmarcarPagada} className="text-white/40 text-xs underline">Deshacer</button>
+              </div>
+            ) : (
+              <button
+                onClick={marcarPagada}
+                disabled={!comisionTotal}
+                className="w-full bg-cyan-brand text-ink font-semibold rounded-xl py-3 text-sm disabled:opacity-40"
+              >
+                Marcar comisión de {nombreMes(mes, { conAnio: false }).toLowerCase()} como pagada ({formatearPesos(comisionTotal)})
+              </button>
+            )}
+          </Tarjeta>
+          <Tarjeta className="mt-3">
+            <p className="text-white/60 text-xs flex items-center gap-1.5 mb-2"><Settings2 size={14} /> Ajustes de comisión</p>
+            <div className="grid grid-cols-3 gap-2">
+              {[
+                ['comision_nueva_pct', '% venta nueva'],
+                ['comision_renovacion_pct', '% renovación'],
+                ['meta_ventas_nuevas', 'Meta nuevas/mes'],
+              ].map(([k, t]) => (
+                <label key={k} className="text-white/45 text-[11px]">
+                  {t}
+                  <input
+                    type="number"
+                    inputMode="decimal"
+                    defaultValue={config[k]}
+                    key={config[k]}
+                    onBlur={(e) => Number(e.target.value) !== Number(config[k]) && guardarConfig({ [k]: e.target.value })}
+                    className="mt-1 w-full bg-black/30 border border-white/10 rounded-lg px-2 py-1.5 text-white text-sm"
+                  />
+                </label>
+              ))}
+            </div>
+            <p className="text-white/30 text-[11px] mt-2">
+              El % nuevo se aplica a las ventas que se registren desde ahora. Para asignar una venta a mano, al registrar el
+              pago elige "¿Quién hizo la venta?".
+            </p>
+          </Tarjeta>
+        </>
+      )}
+      {aviso && <p className={`text-xs mt-2 ${aviso.ok ? 'text-cyan-brand' : 'text-red-400'}`}>{aviso.t}</p>}
+
+      {pagando && (
+        <div className="fixed inset-0 z-[60] bg-black/80 flex items-end sm:items-center justify-center">
+          <div className="bg-[#111] w-full sm:max-w-md max-h-[92vh] overflow-y-auto rounded-t-3xl sm:rounded-3xl border border-white/10 p-5">
+            <div className="flex items-center justify-between mb-3">
+              <p className="text-white font-semibold">Registrar pago · {primerNombre(pagando.nombre)}</p>
+              <button onClick={() => setPagando(null)} className="p-1 text-white/50" aria-label="Cerrar">
+                <X size={20} />
+              </button>
+            </div>
+            <FormularioPago
+              usuarioFijo={pagando}
+              soloRenovacion
+              permitirCambioPlan
+              onCancelar={() => setPagando(null)}
+              onListo={() => {
+                setPagando(null);
+                setAviso({ ok: true, t: 'Pago registrado ✅' });
+                setTimeout(() => setAviso(null), 2500);
+              }}
+            />
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}

@@ -508,7 +508,7 @@ export default function Usuarios() {
         ),
     [usuarios, planes, diasRenovacion, ultimaVisita]
   );
-  const esEquipo = (u) => u.rol === 'coach' || u.rol === 'head_coach';
+  const esEquipo = (u) => u.rol === 'coach' || u.rol === 'head_coach' || u.rol === 'comercial';
   const totalEquipo = todasLasFichas.filter(({ u }) => esEquipo(u)).length;
   const alumnos = todasLasFichas.filter(({ u }) =>
     grupo === 'equipo' ? esEquipo(u) : !esEquipo(u)
@@ -2619,6 +2619,12 @@ function DialogoRol({ usuario, onListo }) {
       titulo: 'Coach',
       detalle:
         'Ve sus clases, pasa asistencia y sigue a sus alumnos. También puede reservar como alumno.',
+    },
+    {
+      valor: 'comercial',
+      titulo: 'Comercial',
+      detalle:
+        'Gestiona personas por WhatsApp, registra ventas y ve sus KPIs y comisiones. No ve finanzas ni configuración.',
     },
     {
       valor: 'head_coach',

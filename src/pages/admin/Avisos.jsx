@@ -182,7 +182,7 @@ export default function Avisos() {
           </p>
           <div className="bg-white/[0.08] backdrop-blur border border-white/15 rounded-2xl p-3 flex gap-3">
             <div className="w-9 h-9 rounded-xl bg-ink border border-white/10 flex items-center justify-center shrink-0 overflow-hidden">
-              <img src={LOGO_CEDS_WORDMARK} alt="" className="w-8 h-auto" />
+              <img src={LOGO_CEDS_WORDMARK} alt="" className="w-10 h-auto" />
             </div>
             <div className="min-w-0">
               <p className="text-white text-xs font-semibold flex items-center gap-1">

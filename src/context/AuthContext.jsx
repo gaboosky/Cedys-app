@@ -464,7 +464,8 @@ export function AuthProvider({ children }) {
     // Si no tiene ficha o no está activo, no se carga nada más (el login le explica por qué).
     if (!yo || yo.estado !== 'activo') return yo;
 
-    const esStaff = yo.rol === 'coach' || yo.rol === 'head_coach';
+    // La comercial ve a los alumnos como el equipo (pero no finanzas ni configuración)
+    const esStaff = yo.rol === 'coach' || yo.rol === 'head_coach' || yo.rol === 'comercial';
     const esAdmin = yo.rol === 'head_coach';
     const hoy = new Date();
     const haceDias = (n) => {
@@ -580,8 +581,9 @@ export function AuthProvider({ children }) {
           .select('*')
           .gte('creado_en', haceDias(30))
           .order('creado_en', { ascending: false }),
-        esAdmin
-          ? traerTodo(() =>
+        esAdmin || yo.rol === 'comercial'
+          ? // La comercial solo recibe sus propias ventas (lo filtra la base de datos)
+            traerTodo(() =>
               supabase
                 .from('pagos')
                 .select('*')
@@ -2395,6 +2397,25 @@ export function AuthProvider({ children }) {
     return { ok: true, mensaje: '¡Gracias por evaluar la clase!' };
   }
 
+  // La comercial deja registro de que contactó o se hizo cargo de una persona.
+  // Si esa persona paga en los próximos 30 días, la venta queda a su nombre.
+  async function registrarGestion({ usuarioId = null, solicitudId = null, tipo = 'whatsapp', nota = null }) {
+    if (!usuarioActual) return { ok: false };
+    const { data, error } = await supabase
+      .from('gestiones_comerciales')
+      .insert({
+        vendedor_id: usuarioActual.id,
+        usuario_id: usuarioId,
+        solicitud_id: solicitudId,
+        tipo,
+        nota,
+      })
+      .select()
+      .single();
+    if (error) return { ok: false, mensaje: error.message };
+    return { ok: true, gestion: data };
+  }
+
   async function cambiarRol(usuarioId, nuevoRol) {
     const { error } = await supabase
       .from('usuarios')
@@ -2405,7 +2426,7 @@ export function AuthProvider({ children }) {
         ok: false,
         mensaje: 'No se pudo cambiar el rol: ' + error.message,
       };
-    const nombres = { usuario: 'Alumno', coach: 'Coach', head_coach: 'Admin' };
+    const nombres = { usuario: 'Alumno', coach: 'Coach', head_coach: 'Admin', comercial: 'Comercial' };
     registrarActividad(
       'Rol cambiado',
       `${usuarios.find((u) => u.id === usuarioId)?.nombre || ''} → ${
@@ -3470,6 +3491,8 @@ export function AuthProvider({ children }) {
     nota,
     planId,
     vence,
+    vendedorId,
+    vendedorManual,
   }) {
     registrarActividad(
       'Pago registrado',
@@ -3488,6 +3511,12 @@ export function AuthProvider({ children }) {
       nota: nota || null,
     };
     if (vence) fila.vence = vence;
+    // Quién hizo la venta: si el admin lo elige a mano; si no, lo decide la base de datos
+    // (la comercial que registra el pago, o la que gestionó a la persona en los últimos 30 días).
+    if (vendedorManual) {
+      fila.vendedor_manual = true;
+      fila.vendedor_id = vendedorId || null;
+    }
     const { data, error } = await supabase
       .from('pagos')
       .insert(fila)
@@ -3531,6 +3560,8 @@ export function AuthProvider({ children }) {
       nota: opciones.nota,
       vence: opciones.vence,
       planId: cambiaPlan ? opciones.planId : undefined,
+      vendedorId: opciones.vendedorId,
+      vendedorManual: opciones.vendedorManual,
     });
     if (!resultadoPago.ok) return resultadoPago;
 
@@ -4549,6 +4580,7 @@ export function AuthProvider({ children }) {
         rechazarSolicitudFueraPlazo,
         agregarSesionesExtra,
         ajustarSesiones,
+        registrarGestion,
         actualizarNoticia,
         desactivarUsuario,
         reactivarUsuario,

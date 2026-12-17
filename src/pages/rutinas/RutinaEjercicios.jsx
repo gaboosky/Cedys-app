@@ -1,6 +1,7 @@
 import { useState, useEffect } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext';
+import { CompartirAlTerminar } from '../../components/CompartirEntreno';
 import {
   ArrowLeft,
   ExternalLink,
@@ -331,6 +332,12 @@ export default function RutinaEjercicios() {
           <p className="text-white/55 text-sm mt-1">
             Buen trabajo. Hidrátate y descansa 💪
           </p>
+          <CompartirAlTerminar
+            dia={dia}
+            semana={semana}
+            ejercicios={ejercicios}
+            totalEjercicios={total}
+          />
           {((registroHoy && !registroHoy.error) ||
             (!registroHoy && registradoHoy)) && (
             <p className="text-cyan-brand/90 text-xs mt-3 bg-black/20 rounded-xl px-3 py-2">

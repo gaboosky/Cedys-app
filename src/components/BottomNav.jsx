@@ -44,6 +44,12 @@ export const TABS_ADMIN = [
   { to: '/hiit', label: 'HIIT', icon: Flame },
 ];
 
+export const TABS_COMERCIAL = [
+  { to: '/general', label: 'General', icon: Newspaper },
+  { to: '/comercial', label: 'Comercial', icon: TrendingUp },
+  { to: '/pruebas', label: 'Pruebas', icon: CalendarCheck },
+];
+
 export default function BottomNav() {
   const { rolEfectivo } = useAuth();
 
@@ -52,6 +58,8 @@ export default function BottomNav() {
       ? TABS_ADMIN
       : rolEfectivo === 'coach'
       ? TABS_COACH
+      : rolEfectivo === 'comercial'
+      ? TABS_COMERCIAL
       : TABS_USUARIO;
 
   return (

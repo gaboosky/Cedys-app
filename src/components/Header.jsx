@@ -22,6 +22,7 @@ import {
   UserX,
   Search,
   ShoppingBag,
+  TrendingUp,
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { LOGO_CEDS_WORDMARK } from '../assets/logoWordmark';
@@ -62,6 +63,7 @@ const TITULOS = {
   '/hiit': 'HIIT',
   '/tienda': 'Tienda',
   '/planificar': 'Rutinas',
+  '/comercial': 'Comercial',
   '/progreso': 'Progreso',
   '/mis-evaluaciones': 'Mis evaluaciones',
 };
@@ -126,6 +128,7 @@ const MENU_ADMIN = [
       { to: '/tienda', label: 'Tienda', icon: ShoppingBag },
       { to: '/gastos', label: 'Gastos', icon: Receipt },
       { to: '/pago-coaches', label: 'Pago a coaches', icon: HandCoins },
+      { to: '/comercial', label: 'Comercial y comisiones', icon: TrendingUp },
       { to: '/reportes', label: 'Reportes', icon: FileBarChart },
     ],
   },
@@ -238,7 +241,7 @@ export default function Header() {
             <img
               src={LOGO_CEDS_WORDMARK}
               alt="CED&S"
-              className="w-[104px] h-auto object-contain"
+              className="w-[118px] h-auto object-contain"
             />
           </div>
 
@@ -329,7 +332,7 @@ export default function Header() {
               <img
                 src={LOGO_CEDS_WORDMARK}
                 alt="CED&S"
-                className="h-10 object-contain"
+                className="h-12 object-contain"
               />
               <button
                 onClick={() => setMenuAbierto(false)}

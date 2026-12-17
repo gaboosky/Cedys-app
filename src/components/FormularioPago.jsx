@@ -26,7 +26,12 @@ export default function FormularioPago({
     diasRenovacion,
     confirmarRenovacion,
     registrarPago,
+    usuarioActual,
   } = useAuth();
+  // Quién hizo la venta (solo lo elige el admin): '' = automático, 'nadie' = sin comisión, o el id de la comercial
+  const comerciales = usuarios.filter((u) => u.rol === 'comercial' && u.estado === 'activo');
+  const puedeElegirVendedor = usuarioActual?.rol === 'head_coach' && comerciales.length > 0;
+  const [vendedor, setVendedor] = useState('');
 
   const [usuarioId, setUsuarioId] = useState(usuarioFijo?.id || '');
   const usuarioReal = usuarioFijo || usuarios.find((u) => u.id === usuarioId);
@@ -139,6 +144,9 @@ export default function FormularioPago({
           nota,
           vence,
           ...(cambiaPlan ? { planId: planElegido } : {}),
+          ...(puedeElegirVendedor && vendedor
+            ? { vendedorManual: true, vendedorId: vendedor === 'nadie' ? null : vendedor }
+            : {}),
         })
       : await registrarPago({
           usuarioId: usuario.id,
@@ -273,6 +281,21 @@ export default function FormularioPago({
                 )}).`
               : 'Sugerida: mismo día del mes, contando desde la fecha del pago.'}
           </p>
+        </div>
+      )}
+
+      {puedeElegirVendedor && renueva && (
+        <div>
+          <label className="text-white/40 text-xs mb-1 block">¿Quién hizo la venta?</label>
+          <select value={vendedor} onChange={(e) => setVendedor(e.target.value)} className={inputClase}>
+            <option value="">Automático (si una comercial lo gestionó en los últimos 30 días)</option>
+            {comerciales.map((c) => (
+              <option key={c.id} value={c.id}>
+                {c.nombre} (con comisión)
+              </option>
+            ))}
+            <option value="nadie">Nadie (sin comisión)</option>
+          </select>
         </div>
       )}
 

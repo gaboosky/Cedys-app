@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { useAuth } from '../../context/AuthContext';
 import { subirImagen } from '../../lib/storage';
-import { LOGO_CEDS_WORDMARK } from '../../assets/logoWordmark';
+import { LOGO_CEDS_NEGRO } from '../../assets/logoWordmark';
 import { Upload, Pencil, DatabaseBackup, CreditCard } from 'lucide-react';
 
 // Pago en línea con Mercado Pago: el alumno renueva su plan desde la app.
@@ -479,7 +479,7 @@ export default function Configuracion() {
         <div className="flex items-center gap-4 mb-4">
           <div className="w-16 h-16 rounded-full bg-white flex items-center justify-center overflow-hidden p-1 shrink-0">
             <img
-              src={logoUrl || LOGO_CEDS_WORDMARK}
+              src={logoUrl || LOGO_CEDS_NEGRO}
               alt="Logo actual"
               className="w-full h-full object-contain"
             />

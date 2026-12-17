@@ -113,6 +113,7 @@ export default function SolicitudesPrueba() {
     infoGimnasio,
     usuarios,
     horarios,
+    usuarioActual,
     regalarSesionReferido,
   } = useAuth();
   const [regalando, setRegalando] = useState(null);
@@ -293,6 +294,7 @@ export default function SolicitudesPrueba() {
         </div>
       </div>
 
+      {usuarioActual?.rol === 'head_coach' && (
       <button
         onClick={() => setEditor(!editor)}
         className="w-full flex items-center justify-between bg-white/[0.04] border border-white/10 rounded-2xl px-4 py-3 mb-4"
@@ -305,6 +307,7 @@ export default function SolicitudesPrueba() {
           className={`text-white/40 transition-transform ${editor ? 'rotate-180' : ''}`}
         />
       </button>
+      )}
       {editor && <EditorVitrina />}
       {mensajeRegalo && (
         <p className="text-cyan-brand text-sm mb-3">{mensajeRegalo}</p>

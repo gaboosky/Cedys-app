@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { CalendarCheck, ChevronRight, ArrowLeft } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
+import { LOGO_CEDS_WORDMARK } from '../assets/logoWordmark';
 
 const INPUT =
   'w-full bg-white/5 border border-white/10 rounded-lg px-4 py-3 text-white placeholder-white/30 outline-none focus:border-cyan-brand transition-colors';
@@ -190,10 +191,8 @@ export default function Login({ inicial = 'login' }) {
   return (
     <div className="min-h-screen bg-ink flex flex-col justify-center px-8 pt-10 pb-28">
       <div className="mb-8">
-        <p className="font-display text-6xl tracking-tight text-white leading-none">
-          CED<span className="text-cyan-brand">&amp;</span>S
-        </p>
-        <p className="text-white/40 text-xs mt-2 tracking-wide">
+        <img src={LOGO_CEDS_WORDMARK} alt="CED&S" className="w-full max-w-[300px] h-auto -ml-1" />
+        <p className="text-white/40 text-xs mt-3 tracking-wide">
           Ciencias del Entrenamiento para el Deporte y la Salud
         </p>
       </div>
