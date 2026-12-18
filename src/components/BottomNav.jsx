@@ -48,6 +48,9 @@ export const TABS_COMERCIAL = [
   { to: '/general', label: 'General', icon: Newspaper },
   { to: '/comercial', label: 'Comercial', icon: TrendingUp },
   { to: '/pruebas', label: 'Pruebas', icon: CalendarCheck },
+  // La comercial también entrena: agenda y ve sus clases como cualquier alumna
+  { to: '/horarios', label: 'Agendar', icon: Calendar },
+  { to: '/reservas', label: 'Reservas', icon: ClipboardList },
 ];
 
 export default function BottomNav() {

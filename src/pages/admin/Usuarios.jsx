@@ -508,7 +508,8 @@ export default function Usuarios() {
         ),
     [usuarios, planes, diasRenovacion, ultimaVisita]
   );
-  const esEquipo = (u) => u.rol === 'coach' || u.rol === 'head_coach' || u.rol === 'comercial';
+  // La comercial también es alumna: aparece con los alumnos (con su plan y pagos)
+  const esEquipo = (u) => u.rol === 'coach' || u.rol === 'head_coach';
   const totalEquipo = todasLasFichas.filter(({ u }) => esEquipo(u)).length;
   const alumnos = todasLasFichas.filter(({ u }) =>
     grupo === 'equipo' ? esEquipo(u) : !esEquipo(u)

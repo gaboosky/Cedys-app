@@ -14,6 +14,8 @@ import {
   Wallet,
   Settings2,
   CalendarDays,
+  CalendarPlus,
+  ShoppingBag,
 } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
 import { supabase } from '../../lib/supabase';
@@ -28,6 +30,7 @@ import {
 } from '../../lib/ingresos';
 import { numeroWhatsapp } from '../../lib/seguimiento';
 import FormularioPago from '../../components/FormularioPago';
+import { Agendar } from '../Vitrina';
 
 // Pantalla del perfil Comercial: KPIs de venta, personas por gestionar y comisiones.
 // El admin ve lo mismo eligiendo a la persona, más la sección para pagar comisiones.
@@ -62,6 +65,8 @@ const MENSAJES = {
     `¡Hola ${primerNombre(u.nombre)}! 👋 Te escribo de CED&S. Hace tiempo que no te vemos y te extrañamos 💙 ¿Cómo has estado? Si quieres volver, te ayudo a retomar con un plan que te acomode.`,
   nuevo: (u) =>
     `¡Hola ${primerNombre(u.nombre)}! 👋 Bienvenid@ a CED&S. Vi que te registraste en nuestra app, ¿te cuento sobre nuestros planes para que empieces a entrenar? 💪`,
+  post_prueba: (s) =>
+    `¡Hola ${primerNombre(s.nombre)}! 👋 Te escribo de CED&S. ¿Cómo te sentiste en tu clase de prueba? 💪 Si te gustó, te cuento los planes para que sigas entrenando con nosotros.`,
   prueba: (s) =>
     `¡Hola ${primerNombre(s.nombre)}! 👋 Te escribo de CED&S por tu clase de prueba${
       s.fecha ? ` del ${fechaCorta(s.fecha)}${s.hora ? ` a las ${s.hora}` : ''}` : ''
@@ -71,11 +76,27 @@ const MENSAJES = {
 const LISTAS = [
   { v: 'renovar', t: 'Por renovar', d: 'Vencen en 7 días' },
   { v: 'vencido', t: 'Vencidos', d: 'Hace 30 días o menos' },
-  { v: 'pruebas', t: 'Pruebas', d: 'Sin contactar' },
+  { v: 'pruebas', t: 'Pruebas', d: 'Por venir' },
+  { v: 'post_prueba', t: 'Ya probaron', d: 'Ofrécele un plan' },
   { v: 'nuevo', t: 'Nuevos', d: 'Registrados sin plan' },
   { v: 'sin_venir', t: 'No vienen', d: 'Plan vigente, +10 días' },
   { v: 'exalumno', t: 'Exalumnos', d: 'Vencidos hace +30 días' },
 ];
+
+const ultimos8 = (t) => String(t || '').replace(/\D/g, '').slice(-8);
+// Ficha de alumno que corresponde a una clase de prueba (por el link de registro, correo o teléfono)
+function fichaDePrueba(s, usuarios) {
+  return (
+    usuarios.find((u) => String(u.origen_prueba_id || '') === String(s.id)) ||
+    usuarios.find(
+      (u) =>
+        (u.rol === 'usuario' || u.rol === 'comercial') &&
+        ((s.correo && (u.correo || '').toLowerCase() === s.correo.toLowerCase()) ||
+          (ultimos8(s.telefono).length === 8 && ultimos8(u.telefono) === ultimos8(s.telefono)))
+    ) ||
+    null
+  );
+}
 
 const NOMBRES_DIA = ['Domingo', 'Lunes', 'Martes', 'Miércoles', 'Jueves', 'Viernes', 'Sábado'];
 const pad2 = (n) => String(n).padStart(2, '0');
@@ -146,19 +167,26 @@ export default function Comercial() {
     pagos,
     solicitudesPrueba,
     registrarGestion,
+    crearFichaDesdePrueba,
     horarios,
     horarioEstaCancelado,
     pruebasEn,
+    rolEfectivo,
   } = useAuth();
-  const esAdmin = usuarioActual?.rol === 'head_coach';
+  const esAdminReal = usuarioActual?.rol === 'head_coach';
+  // El admin "viéndose como Comercial" ve exactamente lo que ve la comercial (sin botones de admin)
+  const comoComercial = esAdminReal && rolEfectivo === 'comercial';
+  const esAdmin = esAdminReal && !comoComercial;
   const comerciales = usuarios.filter((u) => u.rol === 'comercial');
+  // Si aún no hay nadie comercial, el admin que se "ve como Comercial" ve la pantalla vacía como ejemplo
   const [vendedorId, setVendedorId] = useState(() =>
-    esAdmin ? comerciales[0]?.id || '' : usuarioActual?.id
+    esAdminReal ? comerciales[0]?.id || (comoComercial ? usuarioActual?.id : '') : usuarioActual?.id
   );
   useEffect(() => {
-    if (esAdmin && !vendedorId && comerciales[0]) setVendedorId(comerciales[0].id);
-  }, [comerciales.length]);
-  const vendedor = usuarios.find((u) => u.id === vendedorId) || (esAdmin ? null : usuarioActual);
+    if (esAdminReal && !vendedorId && comerciales[0]) setVendedorId(comerciales[0].id);
+    else if (comoComercial && !vendedorId) setVendedorId(usuarioActual?.id);
+  }, [comerciales.length, comoComercial]);
+  const vendedor = usuarios.find((u) => u.id === vendedorId) || (esAdminReal ? null : usuarioActual);
 
   const [mes, setMes] = useState(mesActualKey());
   const desde = `${mes}-01`;
@@ -173,6 +201,9 @@ export default function Comercial() {
   const [lista, setLista] = useState('renovar');
   const [pagando, setPagando] = useState(null); // alumno al que se le registra el pago
   const [aviso, setAviso] = useState(null);
+  const [agenda, setAgenda] = useState(null); // datos para agendar una clase de prueba (null = cerrado)
+  const [cargandoAgenda, setCargandoAgenda] = useState(false);
+  const [vendiendo, setVendiendo] = useState(null); // id de la prueba a la que se le está creando la ficha
   const [vistaClases, setVistaClases] = useState('vacias'); // vacias | llenas
   const [tipoClases, setTipoClases] = useState('normal'); // normal | hiit
 
@@ -248,7 +279,7 @@ export default function Comercial() {
 
   // ---- Personas por gestionar (situación de hoy) ----
   const listas = useMemo(() => {
-    const r = { renovar: [], vencido: [], sin_venir: [], exalumno: [], nuevo: [], pruebas: [] };
+    const r = { renovar: [], vencido: [], sin_venir: [], exalumno: [], nuevo: [], pruebas: [], post_prueba: [] };
     for (const u of usuarios) {
       if (u.rol !== 'usuario' || u.estado === 'inactivo') continue;
       const plan = u.plan_id ? planes[u.plan_id] : null;
@@ -273,6 +304,23 @@ export default function Comercial() {
       }
     }
     for (const s of solicitudesPrueba || []) {
+      // Ya hicieron su prueba (últimos 45 días) y todavía no tienen plan: hay que ofrecerles uno
+      const yaFue = s.estado === 'asistio' || (s.fecha && s.fecha < hoy && ['pendiente', 'contactado', 'agendada'].includes(s.estado));
+      if (yaFue) {
+        const ref = s.fecha || String(s.creado_en || s.created_at || '').slice(0, 10);
+        if (ref && ref < sumarDias(hoy, -45)) continue;
+        const ficha = fichaDePrueba(s, usuarios);
+        if (ficha?.plan_id) continue;
+        r.post_prueba.push({
+          s,
+          ficha,
+          orden: -(ref ? new Date(ref).getTime() : 0),
+          detalle: `${s.estado === 'asistio' ? 'Vino a su prueba' : 'Tenía prueba'}${s.fecha ? ' el ' + fechaCorta(s.fecha) : ''}${
+            ficha ? ' · ya tiene ficha' : ''
+          }`,
+        });
+        continue;
+      }
       if (!['pendiente', 'contactado', 'agendada'].includes(s.estado)) continue;
       if (s.fecha && s.fecha < hoy) continue;
       r.pruebas.push({
@@ -284,6 +332,51 @@ export default function Comercial() {
     for (const k of Object.keys(r)) r[k].sort((a, b) => (a.orden ?? 0) - (b.orden ?? 0));
     return r;
   }, [usuarios, planes, diasRenovacion, ultimaVisita, solicitudesPrueba, hoy]);
+
+  async function abrirAgenda() {
+    setCargandoAgenda(true);
+    const { data, error } = await supabase.rpc('vitrina_publica');
+    setCargandoAgenda(false);
+    if (error || !data) {
+      setAviso({ ok: false, t: 'No se pudieron cargar los horarios. Intenta de nuevo.' });
+      setTimeout(() => setAviso(null), 3000);
+      return;
+    }
+    const servicios = (data.vitrina?.servicios || []).filter((x) => x.activo !== false);
+    if (!servicios.length) {
+      setAviso({ ok: false, t: 'No hay clases de prueba activas en la página.' });
+      setTimeout(() => setAviso(null), 3000);
+      return;
+    }
+    setAgenda({ datos: data, servicios, inicial: servicios.find((x) => x.tipo === 'clase') || servicios[0] });
+  }
+
+  async function pruebaAgendada(res) {
+    setAgenda(null);
+    // Queda registrada como gestión suya: si después compra, la venta es de ella
+    const g = await registrarGestion({ solicitudId: res.id, tipo: 'agendo_prueba', nota: 'Agendada desde la app' });
+    if (g?.ok) setGestiones((prev) => [g.gestion, ...prev]);
+    setAviso({ ok: true, t: `Prueba agendada ✅ ${res.detalle || ''}` });
+    setTimeout(() => setAviso(null), 3500);
+  }
+
+  // Venderle un plan a quien hizo su prueba: si no tiene ficha se crea, y se abre el pago
+  async function venderAPrueba(f) {
+    const existente = f.ficha || fichaDePrueba(f.s, usuarios);
+    if (existente) {
+      setPagando(existente);
+      return;
+    }
+    setVendiendo(f.s.id);
+    const res = await crearFichaDesdePrueba(f.s);
+    setVendiendo(null);
+    if (!res.ok) {
+      setAviso({ ok: false, t: res.mensaje });
+      setTimeout(() => setAviso(null), 3500);
+      return;
+    }
+    setPagando(res.usuario);
+  }
 
   async function contactar({ u, s, x }, tipoLista) {
     const res = await registrarGestion({ usuarioId: u?.id || null, solicitudId: s?.id || null, tipo: 'whatsapp', nota: tipoLista });
@@ -361,13 +454,31 @@ export default function Comercial() {
       <div className="flex items-end justify-between gap-3">
         <div>
           <p className="font-display text-3xl text-white leading-tight">
-            {esAdmin ? 'Comercial' : `Hola, ${primerNombre(usuarioActual?.nombre)}`}
+            {esAdmin ? 'Comercial' : `Hola, ${primerNombre((comoComercial ? vendedor : usuarioActual)?.nombre)}`}
           </p>
           <p className="text-white/40 text-xs mt-1">Ventas, personas por gestionar y comisiones</p>
         </div>
       </div>
+      {comoComercial && (
+        <p className="mt-3 text-xs text-amber-200 bg-amber-300/10 border border-amber-300/30 rounded-xl px-3 py-2">
+          {comerciales.length
+            ? `Estás viendo la app como la ve ${primerNombre(vendedor?.nombre)}.`
+            : 'Así se verá la app para la persona comercial (aún no hay nadie con ese perfil, por eso está sin ventas).'}{' '}
+          Para volver: menú → Verme como → Admin.
+        </p>
+      )}
 
-      {esAdmin && comerciales.length > 1 && (
+      {!esAdmin && (
+        <button
+          onClick={abrirAgenda}
+          disabled={cargandoAgenda}
+          className="mt-3 w-full flex items-center justify-center gap-2 bg-cyan-brand text-ink font-semibold rounded-xl py-3 text-sm disabled:opacity-50"
+        >
+          <CalendarPlus size={18} /> {cargandoAgenda ? 'Cargando horarios…' : 'Agendar clase de prueba'}
+        </button>
+      )}
+
+      {esAdminReal && comerciales.length > 1 && (
         <select
           value={vendedorId}
           onChange={(e) => setVendedorId(e.target.value)}
@@ -499,7 +610,11 @@ export default function Comercial() {
               const persona = f.u || f.s;
               const g = ultimaGestion[f.u ? 'u' + f.u.id : 's' + f.s.id];
               const tel = numeroWhatsapp(persona.telefono);
-              const texto = f.u ? MENSAJES[lista](f.u, f.x || {}) : MENSAJES.prueba(f.s);
+              const texto = f.u
+                ? MENSAJES[lista](f.u, f.x || {})
+                : lista === 'post_prueba'
+                ? MENSAJES.post_prueba(f.s)
+                : MENSAJES.prueba(f.s);
               return (
                 <div key={(f.u ? 'u' : 's') + persona.id} className="bg-white/[0.04] border border-white/10 rounded-2xl px-3.5 py-3">
                   <div className="flex items-start justify-between gap-2">
@@ -545,7 +660,16 @@ export default function Comercial() {
                         </button>
                       </>
                     )}
-                    {f.s && (
+                    {f.s && lista === 'post_prueba' && (
+                      <button
+                        onClick={() => venderAPrueba(f)}
+                        disabled={vendiendo === f.s.id}
+                        className="flex items-center justify-center gap-1.5 bg-cyan-brand text-ink font-semibold rounded-lg px-3 py-2 text-xs disabled:opacity-50"
+                      >
+                        <ShoppingBag size={14} /> {vendiendo === f.s.id ? 'Creando…' : 'Vender plan'}
+                      </button>
+                    )}
+                    {f.s && lista !== 'post_prueba' && (
                       <button
                         onClick={() => navigate('/pruebas')}
                         className="flex items-center justify-center gap-1.5 bg-white/10 text-white rounded-lg px-3 py-2 text-xs"
@@ -559,6 +683,12 @@ export default function Comercial() {
             })}
           </div>
           <p className="text-white/35 text-[11px] mt-2">
+            {lista === 'post_prueba' && (
+              <>
+                «Vender plan» crea su ficha (si no tiene) y abre el pago. Cuando la persona se registre en la app con el
+                mismo correo, su cuenta queda unida a esa ficha.{' '}
+              </>
+            )}
             Al apretar WhatsApp queda registrado el contacto. Si esa persona paga en los próximos 30 días, la venta queda a
             tu nombre aunque el pago lo registre otra persona.
           </p>
@@ -722,7 +852,30 @@ export default function Comercial() {
           </Tarjeta>
         </>
       )}
-      {aviso && <p className={`text-xs mt-2 ${aviso.ok ? 'text-cyan-brand' : 'text-red-400'}`}>{aviso.t}</p>}
+      {aviso && (
+        <div className="fixed left-4 right-4 bottom-24 z-[70] flex justify-center pointer-events-none">
+          <p
+            className={`max-w-md text-sm font-medium rounded-xl px-4 py-2.5 shadow-lg ${
+              aviso.ok ? 'bg-cyan-brand text-ink' : 'bg-red-500 text-white'
+            }`}
+          >
+            {aviso.t}
+          </p>
+        </div>
+      )}
+
+      {agenda && (
+        <Agendar
+          staff
+          servicioInicial={agenda.inicial}
+          servicios={agenda.servicios}
+          datos={agenda.datos}
+          gim={agenda.datos.gimnasio || {}}
+          referido={null}
+          onCerrar={() => setAgenda(null)}
+          onAgendado={pruebaAgendada}
+        />
+      )}
 
       {pagando && (
         <div className="fixed inset-0 z-[60] bg-black/80 flex items-end sm:items-center justify-center">

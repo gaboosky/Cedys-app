@@ -25,7 +25,7 @@ export default function Coaches() {
         : (a.nombre || '').localeCompare(b.nombre || '')
     );
   const usuariosExistentes = usuarios.filter(
-    (u) => u.rol === 'usuario' && u.estado === 'activo'
+    (u) => (u.rol === 'usuario' || u.rol === 'comercial') && u.estado === 'activo'
   );
 
   const [mostrarNuevo, setMostrarNuevo] = useState(false);

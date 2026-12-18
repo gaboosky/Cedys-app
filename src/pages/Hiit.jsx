@@ -894,7 +894,7 @@ function AdminVentas() {
   const [ajuste, setAjuste] = useState(null);
 
   const activos = usuarios
-    .filter((u) => u.estado === 'activo' && u.rol === 'usuario')
+    .filter((u) => u.estado === 'activo' && (u.rol === 'usuario' || u.rol === 'comercial'))
     .sort((a, b) => (a.nombre || '').localeCompare(b.nombre || ''));
   const filtrados = busqueda.trim()
     ? activos.filter((u) => (u.nombre || '').toLowerCase().includes(busqueda.trim().toLowerCase()))

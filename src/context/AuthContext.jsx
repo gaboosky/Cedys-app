@@ -996,6 +996,10 @@ export function AuthProvider({ children }) {
       ? vistaComo === 'usuario'
         ? 'usuario'
         : 'coach'
+      : usuarioActual?.rol === 'comercial'
+      ? vistaComo === 'usuario'
+        ? 'usuario'
+        : 'comercial'
       : usuarioActual?.rol;
 
   function cambiarVista(nuevaVista) {
@@ -1042,8 +1046,8 @@ export function AuthProvider({ children }) {
       return 'Tu cuenta está desactivada. Contacta al gimnasio para más información.';
     if (horarioEstaCancelado(horarioId, fecha))
       return 'Esta clase fue cancelada.';
-    // El staff (coach/admin) puede tomar clases sin plan.
-    if (usuario.rol === 'usuario') {
+    // El staff (coach/admin) puede tomar clases sin plan. La comercial también es alumna: usa su plan.
+    if (usuario.rol === 'usuario' || usuario.rol === 'comercial') {
       if (!usuario.plan_id)
         return 'No tienes un plan asignado. Habla con el gimnasio para activarlo.';
       const vence = fechaVenceDe(usuario, planes, diasRenovacion);
@@ -3750,6 +3754,28 @@ export function AuthProvider({ children }) {
     if (!error) setUsuarios((prev) => [...prev, data]);
   }
 
+  // Crea la ficha de alguien que hizo su clase de prueba (sin cuenta aún), para poder venderle un plan.
+  // Si después se registra con el mismo correo, su cuenta se enlaza sola a esta ficha.
+  async function crearFichaDesdePrueba(s) {
+    const correo = (s.correo || '').trim().toLowerCase() || null;
+    const { data, error } = await supabase
+      .from('usuarios')
+      .insert({
+        nombre: s.nombre,
+        telefono: s.telefono || null,
+        correo,
+        origen_prueba_id: s.id,
+        rol: 'usuario',
+        estado: 'activo',
+        sesiones_usadas: 0,
+      })
+      .select()
+      .single();
+    if (error) return { ok: false, mensaje: 'No se pudo crear la ficha: ' + error.message };
+    setUsuarios((prev) => [...prev, data]);
+    return { ok: true, usuario: data };
+  }
+
   async function crearCoachConPassword(datos, password) {
     const revision = await validarCorreo(datos.correo);
     if (!revision.ok) return { ok: false, mensaje: revision.mensaje };
@@ -4259,7 +4285,7 @@ export function AuthProvider({ children }) {
     if (!data?.ok) return data || { ok: false, mensaje: 'No se pudo reservar.' };
     const nueva = data.reserva;
     setReservas((prev) => (prev.some((r) => r.id === nueva.id) ? prev : [...prev, nueva]));
-    if (usuarioActual?.rol === 'usuario') {
+    if (usuarioActual?.rol === 'usuario' || usuarioActual?.rol === 'comercial') {
       const cambios = data.prueba
         ? { hiit_prueba_usada: true }
         : { hiit_saldo: Math.max(0, (usuarioActual.hiit_saldo || 0) - 1) };
@@ -4282,7 +4308,7 @@ export function AuthProvider({ children }) {
     // Ajustar el saldo en pantalla (la base de datos ya lo hizo)
     if (reserva && !data.tardia) {
       const dueno = usuarios.find((u) => u.id === reserva.usuario_id) || (usuarioActual?.id === reserva.usuario_id ? usuarioActual : null);
-      if (dueno && dueno.rol === 'usuario') {
+      if (dueno && (dueno.rol === 'usuario' || dueno.rol === 'comercial')) {
         syncUsuario(
           reserva.es_prueba
             ? { ...dueno, hiit_prueba_usada: false }
@@ -4456,6 +4482,7 @@ export function AuthProvider({ children }) {
         asignarPlan,
         confirmarRenovacion,
         crearUsuario,
+        crearFichaDesdePrueba,
         crearUsuarioConPassword,
         crearCoachConPassword,
         crearClase,

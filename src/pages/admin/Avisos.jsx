@@ -51,7 +51,7 @@ export default function Avisos() {
   const [confirmar, setConfirmar] = useState(false);
 
   const alumnos = usuarios.filter(
-    (u) => u.rol === 'usuario' && u.estado === 'activo'
+    (u) => (u.rol === 'usuario' || u.rol === 'comercial') && u.estado === 'activo'
   );
   const GRUPOS = [
     {

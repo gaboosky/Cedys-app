@@ -269,7 +269,7 @@ function NuevaRutina({ rutinas, usuarios, onCancelar, onCreada }) {
   const [guardando, setGuardando] = useState(false);
   const [error, setError] = useState(null);
   const alumnos = usuarios
-    .filter((u) => u.rol === 'usuario' && u.estado === 'activo')
+    .filter((u) => (u.rol === 'usuario' || u.rol === 'comercial') && u.estado === 'activo')
     .sort((a, b) => (a.nombre || '').localeCompare(b.nombre || '', 'es'));
 
   const alternarDia = (d) => setDias(dias.includes(d) ? dias.filter((x) => x !== d) : [...dias, d]);
@@ -1294,7 +1294,7 @@ function PanelAsignar({ rutina, duenoRutina, usuarios, onCerrar, onAsignar }) {
   const [buscar, setBuscar] = useState('');
   const [enviando, setEnviando] = useState(false);
   const alumnos = usuarios
-    .filter((u) => u.rol === 'usuario' && u.estado === 'activo' && u.id !== duenoRutina?.id)
+    .filter((u) => (u.rol === 'usuario' || u.rol === 'comercial') && u.estado === 'activo' && u.id !== duenoRutina?.id)
     .sort((a, b) => (a.nombre || '').localeCompare(b.nombre || '', 'es'));
   const q = buscar.trim().toLowerCase();
   const visibles = q ? alumnos.filter((u) => (u.nombre || '').toLowerCase().includes(q)) : alumnos;

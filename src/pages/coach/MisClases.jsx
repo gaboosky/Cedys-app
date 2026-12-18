@@ -181,7 +181,7 @@ function AgregarAlumno({ horarioId, fecha, inscritosIds }) {
   const candidatos = usuarios
     .filter(
       (u) =>
-        u.rol === 'usuario' &&
+        (u.rol === 'usuario' || u.rol === 'comercial') &&
         u.estado === 'activo' &&
         !inscritosIds.includes(u.id)
     )

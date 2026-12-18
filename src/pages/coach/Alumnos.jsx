@@ -134,7 +134,7 @@ export default function Alumnos() {
     (u) =>
       u.id !== usuarioActual.id &&
       u.estado === 'activo' &&
-      ((u.rol === 'usuario' && planVigente(u)) ||
+      (((u.rol === 'usuario' || u.rol === 'comercial') && planVigente(u)) ||
         (esStaff(u) && conReservas.has(u.id)))
   );
   const idsActivos = new Set(todosLosAlumnos.map((u) => u.id));

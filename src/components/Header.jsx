@@ -347,7 +347,8 @@ export default function Header() {
             <p className="text-white text-sm mb-4">{usuarioActual.nombre}</p>
 
             {(usuarioActual.rol === 'head_coach' ||
-              usuarioActual.rol === 'coach') && (
+              usuarioActual.rol === 'coach' ||
+              usuarioActual.rol === 'comercial') && (
               <div className="mb-6">
                 <p className="text-white/40 text-xs mb-1.5">Verme como</p>
                 <div className="flex bg-white/[0.04] border border-white/10 rounded-lg p-1">
@@ -355,7 +356,13 @@ export default function Header() {
                     ? [
                         { valor: 'head_coach', label: 'Admin' },
                         { valor: 'coach', label: 'Coach' },
+                        { valor: 'comercial', label: 'Comercial' },
                         { valor: 'usuario', label: 'Usuario' },
+                      ]
+                    : usuarioActual.rol === 'comercial'
+                    ? [
+                        { valor: 'comercial', label: 'Comercial' },
+                        { valor: 'usuario', label: 'Alumna/o' },
                       ]
                     : [
                         { valor: 'coach', label: 'Coach' },

@@ -960,7 +960,7 @@ export default function Perfil() {
         </Seccion>
       )}
 
-      {esUsuario && usuarioActual.rol === 'usuario' && (
+      {esUsuario && (usuarioActual.rol === 'usuario' || usuarioActual.rol === 'comercial') && (
         <Seccion
           color="rosa"
           icono={Gift}
@@ -1088,7 +1088,7 @@ export default function Perfil() {
                 className="w-full bg-black/30 border border-white/10 rounded-lg px-3 py-2 text-white text-sm outline-none focus:border-cyan-brand"
               />
             </div>
-            {usuarioActual.rol === 'usuario' && (
+            {(usuarioActual.rol === 'usuario' || usuarioActual.rol === 'comercial') && (
               <div>
                 <label className="text-white/40 text-xs mb-1 block">
                   OBS para tu coach
@@ -1155,7 +1155,7 @@ export default function Perfil() {
                 value={usuarioActual.nacionalidad}
               />
             )}
-            {usuarioActual.rol === 'usuario' && (
+            {(usuarioActual.rol === 'usuario' || usuarioActual.rol === 'comercial') && (
               <InfoRow
                 icon={HeartPulse}
                 label="OBS para tu coach"

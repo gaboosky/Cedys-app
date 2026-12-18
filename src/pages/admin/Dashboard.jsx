@@ -12,6 +12,7 @@ import { pendientesDeContacto, numeroWhatsapp } from '../../lib/seguimiento';
 import { cumpleanosProximos } from '../../lib/cumpleanos';
 import { mensajeCumple, useSaludosCumple } from '../../components/Cumpleanos';
 import MensajesFiestas from '../../components/MensajesFiestas';
+import ResumenComercial from '../../components/ResumenComercial';
 import {
   Users,
   Calendar,
@@ -564,6 +565,7 @@ export default function Dashboard() {
       </div>
 
       <MensajesFiestas />
+      <ResumenComercial />
 
       {cumpleanos.length > 0 && (
         <div className="bg-pink-400/[0.05] border border-pink-400/20 rounded-2xl p-4 mb-4">

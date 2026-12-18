@@ -1,6 +1,8 @@
 import { useEffect, useState } from 'react';
 import { useAuth } from '../../context/AuthContext';
 import { supabase } from '../../lib/supabase';
+import FormularioPago from '../../components/FormularioPago';
+import { Agendar } from '../Vitrina';
 import {
   MessageCircle,
   Phone,
@@ -17,6 +19,8 @@ import {
   MessageSquareText,
   ExternalLink,
   Settings2,
+  CalendarPlus,
+  ShoppingBag,
   ChevronDown,
   CalendarDays,
 } from 'lucide-react';
@@ -115,7 +119,50 @@ export default function SolicitudesPrueba() {
     horarios,
     usuarioActual,
     regalarSesionReferido,
+    registrarGestion,
+    crearFichaDesdePrueba,
   } = useAuth();
+  const esComercial = usuarioActual?.rol === 'comercial';
+  const [agenda, setAgenda] = useState(null);
+  const [cargandoAgenda, setCargandoAgenda] = useState(false);
+  const [pagando, setPagando] = useState(null);
+  const [vendiendo, setVendiendo] = useState(null);
+  const [aviso, setAviso] = useState(null);
+  const avisar = (ok, t) => {
+    setAviso({ ok, t });
+    setTimeout(() => setAviso(null), 3500);
+  };
+
+  async function abrirAgenda() {
+    setCargandoAgenda(true);
+    const { data, error } = await supabase.rpc('vitrina_publica');
+    setCargandoAgenda(false);
+    const servicios = (data?.vitrina?.servicios || []).filter((x) => x.activo !== false);
+    if (error || !data || !servicios.length) {
+      avisar(false, 'No se pudieron cargar los horarios de prueba.');
+      return;
+    }
+    setAgenda({ datos: data, servicios, inicial: servicios.find((x) => x.tipo === 'clase') || servicios[0] });
+  }
+
+  async function pruebaAgendada(res) {
+    setAgenda(null);
+    if (esComercial) await registrarGestion({ solicitudId: res.id, tipo: 'agendo_prueba', nota: 'Agendada desde la app' });
+    avisar(true, `Prueba agendada ✅ ${res.detalle || ''}`);
+  }
+
+  // Venderle un plan: usa su ficha si ya existe; si no, la crea y abre el pago
+  async function vender(s, inscrito) {
+    if (inscrito) {
+      setPagando(inscrito);
+      return;
+    }
+    setVendiendo(s.id);
+    const res = await crearFichaDesdePrueba(s);
+    setVendiendo(null);
+    if (!res.ok) return avisar(false, res.mensaje);
+    setPagando(res.usuario);
+  }
   const [regalando, setRegalando] = useState(null);
   const [mensajeRegalo, setMensajeRegalo] = useState(null);
   const [filtro, setFiltro] = useState('proximas'); // proximas | activas | todas | estado
@@ -219,6 +266,14 @@ export default function SolicitudesPrueba() {
       <p className="text-white/40 text-xs mt-1 mb-4">
         Personas que quieren conocer el gimnasio
       </p>
+
+      <button
+        onClick={abrirAgenda}
+        disabled={cargandoAgenda}
+        className="mb-4 w-full flex items-center justify-center gap-2 bg-cyan-brand text-ink font-semibold rounded-xl py-3 text-sm disabled:opacity-50"
+      >
+        <CalendarPlus size={18} /> {cargandoAgenda ? 'Cargando horarios…' : 'Agendar clase de prueba'}
+      </button>
 
       <AgendaPruebas solicitudes={solicitudesPrueba} usuarios={usuarios} horarios={horarios} />
 
@@ -606,6 +661,15 @@ export default function SolicitudesPrueba() {
                   datos)
                 </a>
               )}
+              {!descartada && !inscrito?.plan_id && (
+                <button
+                  onClick={() => vender(s, inscrito)}
+                  disabled={vendiendo === s.id}
+                  className="mt-2 w-full flex items-center justify-center gap-1.5 bg-cyan-brand text-ink rounded-xl py-2.5 text-xs font-semibold disabled:opacity-50"
+                >
+                  <ShoppingBag size={14} /> {vendiendo === s.id ? 'Creando ficha…' : 'Vender plan'}
+                </button>
+              )}
               {inscrito && (
                 <p className="mt-2 text-white/50 text-xs">
                   Cuenta creada:{' '}
@@ -665,6 +729,47 @@ export default function SolicitudesPrueba() {
           );
         })}
       </div>
+      {agenda && (
+        <Agendar
+          staff
+          servicioInicial={agenda.inicial}
+          servicios={agenda.servicios}
+          datos={agenda.datos}
+          gim={agenda.datos.gimnasio || {}}
+          referido={null}
+          onCerrar={() => setAgenda(null)}
+          onAgendado={pruebaAgendada}
+        />
+      )}
+      {pagando && (
+        <div className="fixed inset-0 z-[60] bg-black/80 flex items-end sm:items-center justify-center">
+          <div className="bg-[#111] w-full sm:max-w-md max-h-[92vh] overflow-y-auto rounded-t-3xl sm:rounded-3xl border border-white/10 p-5">
+            <div className="flex items-center justify-between mb-3">
+              <p className="text-white font-semibold">Vender plan · {(pagando.nombre || '').split(' ')[0]}</p>
+              <button onClick={() => setPagando(null)} className="p-1 text-white/50" aria-label="Cerrar">
+                <X size={20} />
+              </button>
+            </div>
+            <FormularioPago
+              usuarioFijo={pagando}
+              soloRenovacion
+              permitirCambioPlan
+              onCancelar={() => setPagando(null)}
+              onListo={() => {
+                setPagando(null);
+                avisar(true, 'Venta registrada ✅');
+              }}
+            />
+          </div>
+        </div>
+      )}
+      {aviso && (
+        <div className="fixed left-4 right-4 bottom-24 z-[70] flex justify-center pointer-events-none">
+          <p className={`max-w-md text-sm font-medium rounded-xl px-4 py-2.5 shadow-lg ${aviso.ok ? 'bg-cyan-brand text-ink' : 'bg-red-500 text-white'}`}>
+            {aviso.t}
+          </p>
+        </div>
+      )}
     </div>
   );
 }

@@ -488,7 +488,7 @@ const INPUT =
   'w-full bg-white/5 border border-white/10 rounded-xl px-4 py-3 text-white placeholder-white/30 outline-none focus:border-cyan-brand transition-colors';
 
 // Ventana para agendar: servicio → día y hora → datos → listo
-function Agendar({ servicioInicial, servicios, datos, gim, referido, onCerrar }) {
+export function Agendar({ servicioInicial, servicios, datos, gim, referido, onCerrar, staff = false, onAgendado }) {
   const [servicio, setServicio] = useState(servicioInicial);
   const [paso, setPaso] = useState('horario'); // horario | datos | listo
   const [fecha, setFecha] = useState(null);
@@ -532,6 +532,11 @@ function Agendar({ servicioInicial, servicios, datos, gim, referido, onCerrar })
     setEnviando(false);
     if (error || !data?.ok) {
       setMensaje(data?.mensaje || 'No se pudo agendar. Intenta de nuevo o escríbenos por WhatsApp.');
+      return;
+    }
+    if (staff) {
+      // La comercial agenda por otra persona: se cierra y avisa
+      onAgendado?.({ ...data, nombre: form.nombre, telefono: form.telefono, slot, servicio });
       return;
     }
     setResultado(data);
@@ -581,7 +586,7 @@ function Agendar({ servicioInicial, servicios, datos, gim, referido, onCerrar })
             </p>
             {paso !== 'listo' && (
               <p className="text-white/40 text-xs">
-                {paso === 'horario' ? 'Paso 1 de 2 · Elige día y hora' : 'Paso 2 de 2 · Tus datos'}
+                {paso === 'horario' ? 'Paso 1 de 2 · Elige día y hora' : staff ? 'Paso 2 de 2 · Datos de la persona' : 'Paso 2 de 2 · Tus datos'}
               </p>
             )}
           </div>
@@ -711,7 +716,9 @@ function Agendar({ servicioInicial, servicios, datos, gim, referido, onCerrar })
                 <p className="text-white/45 text-xs mt-0.5">{precioTexto(servicio.precio)}</p>
               </div>
               <p className="text-white/50 text-xs">
-                No necesitas crear una cuenta. Solo déjanos tus datos para confirmarte.
+                {staff
+                  ? 'Anota los datos de la persona que quiere probar. Queda agendada a tu nombre.'
+                  : 'No necesitas crear una cuenta. Solo déjanos tus datos para confirmarte.'}
               </p>
               <input
                 required
@@ -740,7 +747,7 @@ function Agendar({ servicioInicial, servicios, datos, gim, referido, onCerrar })
               />
               <textarea
                 className={INPUT + ' min-h-[72px]'}
-                placeholder="¿Algo que debamos saber? Lesiones, objetivos… (opcional)"
+                placeholder={staff ? 'Nota (opcional): lesiones, objetivos, cómo llegó…' : '¿Algo que debamos saber? Lesiones, objetivos… (opcional)'}
                 value={form.comentario}
                 onChange={(e) => setForm({ ...form, comentario: e.target.value })}
               />
@@ -750,7 +757,7 @@ function Agendar({ servicioInicial, servicios, datos, gim, referido, onCerrar })
                 disabled={enviando}
                 className="w-full bg-cyan-brand text-ink font-semibold rounded-xl py-3 disabled:opacity-50"
               >
-                {enviando ? 'Agendando…' : 'Confirmar mi hora'}
+                {enviando ? 'Agendando…' : staff ? 'Agendar clase de prueba' : 'Confirmar mi hora'}
               </button>
             </form>
           )}

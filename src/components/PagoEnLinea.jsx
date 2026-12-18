@@ -47,7 +47,7 @@ export default function PagoEnLinea({ diasParaVencer }) {
   const monto = montoPlanDe(usuarioActual, planes);
   const mostrarBoton =
     infoGimnasio?.pago_online_activo &&
-    usuarioActual.rol === 'usuario' &&
+    (usuarioActual.rol === 'usuario' || usuarioActual.rol === 'comercial') &&
     usuarioActual.plan_id &&
     monto > 0 &&
     (diasParaVencer === null || diasParaVencer <= 10);
