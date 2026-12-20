@@ -173,12 +173,16 @@ export default function SolicitudesPrueba() {
   const hoy = hoyISO();
   const esProxima = (s) =>
     s.fecha && s.fecha >= hoy && ['pendiente', 'contactado', 'agendada'].includes(s.estado);
+  // Ya pasó la fecha de su prueba (para preguntarles cómo les fue o qué pasó)
+  const esPasada = (s) => s.fecha && s.fecha < hoy && s.estado !== 'descartada';
   const lista = (solicitudesPrueba || [])
     .filter((s) =>
       filtro === 'proximas'
         ? esProxima(s)
         : filtro === 'activas'
         ? (s.estado === 'pendiente' || s.estado === 'contactado') && !esProxima(s)
+        : filtro === 'pasadas'
+        ? esPasada(s)
         : filtro === 'todas'
         ? true
         : s.estado === filtro
@@ -186,7 +190,9 @@ export default function SolicitudesPrueba() {
     .sort((a, b) =>
       filtro === 'proximas'
         ? `${a.fecha} ${a.hora}`.localeCompare(`${b.fecha} ${b.hora}`)
-        : 0
+        : `${b.fecha || String(b.creado_en || '').slice(0, 10)} ${b.hora || ''}`.localeCompare(
+            `${a.fecha || String(a.creado_en || '').slice(0, 10)} ${a.hora || ''}`
+          )
     );
   const proximas = (solicitudesPrueba || []).filter(esProxima).length;
   const cuenta = (estado) =>
@@ -369,7 +375,7 @@ export default function SolicitudesPrueba() {
       )}
 
       {/* Filtros como recuadros */}
-      <div className="grid grid-cols-4 gap-2 mb-4">
+      <div className="grid grid-cols-3 gap-2 mb-4">
         {[
           {
             v: 'proximas',
@@ -390,11 +396,25 @@ export default function SolicitudesPrueba() {
             on: 'border-yellow-400/50 bg-yellow-400/10',
           },
           {
+            v: 'pasadas',
+            t: 'Ya pasaron',
+            n: (solicitudesPrueba || []).filter(esPasada).length,
+            c: 'text-white/80',
+            on: 'border-white/30 bg-white/10',
+          },
+          {
             v: 'asistio',
             t: 'Vinieron',
             n: cuenta('asistio'),
             c: 'text-white/80',
             on: 'border-white/30 bg-white/10',
+          },
+          {
+            v: 'no_asistio',
+            t: 'No vinieron',
+            n: cuenta('no_asistio'),
+            c: 'text-orange-300',
+            on: 'border-orange-300/40 bg-orange-300/10',
           },
           {
             v: 'todas',
@@ -584,11 +604,22 @@ export default function SolicitudesPrueba() {
                   </div>
                 )}
               {['asistio', 'no_asistio'].includes(s.estado) && !inscrito && (
-                <p
-                  className={`mt-3 inline-block text-[11px] px-2 py-0.5 rounded-full border ${est.clase}`}
-                >
-                  {est.etiqueta}
-                </p>
+                <div className="mt-3 flex items-center gap-2 flex-wrap">
+                  <p className={`inline-block text-[11px] px-2 py-0.5 rounded-full border ${est.clase}`}>
+                    {est.etiqueta}
+                  </p>
+                  {/* Por si se marcó mal: se puede corregir */}
+                  <button
+                    onClick={() =>
+                      actualizarSolicitudPrueba(s.id, {
+                        estado: s.estado === 'asistio' ? 'no_asistio' : 'asistio',
+                      })
+                    }
+                    className="text-[11px] text-white/60 underline underline-offset-2"
+                  >
+                    {s.estado === 'asistio' ? 'Corregir: no vino' : 'Corregir: sí vino'}
+                  </button>
+                </div>
               )}
 
               {/* Avance: toca un paso para marcarlo */}

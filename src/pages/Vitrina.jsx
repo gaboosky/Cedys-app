@@ -52,7 +52,7 @@ function leerRef() {
 }
 
 // Fechas y horarios disponibles para un servicio
-function opcionesDe(servicio, datos) {
+function opcionesDe(servicio, datos, horasMinimas = HORAS_MINIMAS) {
   if (!servicio || !datos) return [];
   const ahora = Date.now();
   const ocup = {};
@@ -73,7 +73,7 @@ function opcionesDe(servicio, datos) {
       .filter((h) => !cancel.has(`${h.id}_${f}`))
       .filter((h) => {
         const inicio = new Date(`${f}T${h.hora}:00`).getTime();
-        return inicio - ahora > HORAS_MINIMAS * 3600 * 1000;
+        return inicio - ahora > horasMinimas * 3600 * 1000;
       })
       .map((h) => {
         const libres =
@@ -498,7 +498,8 @@ export function Agendar({ servicioInicial, servicios, datos, gim, referido, onCe
   const [mensaje, setMensaje] = useState(null);
   const [resultado, setResultado] = useState(null);
 
-  const dias = useMemo(() => opcionesDe(servicio, datos), [servicio, datos]);
+  // La comercial agenda por WhatsApp: puede anotar hasta 10 minutos antes de que empiece la clase
+  const dias = useMemo(() => opcionesDe(servicio, datos, staff ? 1 / 6 : HORAS_MINIMAS), [servicio, datos, staff]);
   const diaElegido = dias.find((d) => d.fecha === fecha) || dias[0];
 
   useEffect(() => {

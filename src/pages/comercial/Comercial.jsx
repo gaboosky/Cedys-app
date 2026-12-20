@@ -16,6 +16,7 @@ import {
   CalendarDays,
   CalendarPlus,
   ShoppingBag,
+  Search,
 } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
 import { supabase } from '../../lib/supabase';
@@ -65,6 +66,10 @@ const MENSAJES = {
     `¡Hola ${primerNombre(u.nombre)}! 👋 Te escribo de CED&S. Hace tiempo que no te vemos y te extrañamos 💙 ¿Cómo has estado? Si quieres volver, te ayudo a retomar con un plan que te acomode.`,
   nuevo: (u) =>
     `¡Hola ${primerNombre(u.nombre)}! 👋 Bienvenid@ a CED&S. Vi que te registraste en nuestra app, ¿te cuento sobre nuestros planes para que empieces a entrenar? 💪`,
+  no_vino: (s) =>
+    `¡Hola ${primerNombre(s.nombre)}! 👋 Te escribo de CED&S. Te esperábamos para tu clase de prueba${
+      s.fecha ? ` del ${fechaCorta(s.fecha)}` : ''
+    }, ¿pasó algo? Si quieres te ayudo a reagendarla para otro día 💪`,
   post_prueba: (s) =>
     `¡Hola ${primerNombre(s.nombre)}! 👋 Te escribo de CED&S. ¿Cómo te sentiste en tu clase de prueba? 💪 Si te gustó, te cuento los planes para que sigas entrenando con nosotros.`,
   prueba: (s) =>
@@ -203,7 +208,9 @@ export default function Comercial() {
   const [aviso, setAviso] = useState(null);
   const [agenda, setAgenda] = useState(null); // datos para agendar una clase de prueba (null = cerrado)
   const [cargandoAgenda, setCargandoAgenda] = useState(false);
-  const [vendiendo, setVendiendo] = useState(null); // id de la prueba a la que se le está creando la ficha
+  const [vendiendo, setVendiendo] = useState(null);
+  const [busqueda, setBusqueda] = useState('');
+  const [detalle, setDetalle] = useState(null); // 'pruebas' | 'renovacion': lista con nombres // buscador de cuentas ya creadas // id de la prueba a la que se le está creando la ficha
   const [vistaClases, setVistaClases] = useState('vacias'); // vacias | llenas
   const [tipoClases, setTipoClases] = useState('normal'); // normal | hiit
 
@@ -478,6 +485,18 @@ export default function Comercial() {
         </button>
       )}
 
+      {!esAdmin && (
+        <BuscadorCuentas
+          texto={busqueda}
+          setTexto={setBusqueda}
+          usuarios={usuarios}
+          planes={planes}
+          hoy={hoy}
+          onPago={(u) => setPagando(u)}
+          onFicha={(u) => navigate(`/usuarios/${u.id}`)}
+        />
+      )}
+
       {esAdminReal && comerciales.length > 1 && (
         <select
           value={vendedorId}
@@ -550,7 +569,8 @@ export default function Comercial() {
           </Tarjeta>
         )}
         <div className="grid grid-cols-2 gap-3">
-          <Tarjeta>
+          <Tarjeta className="cursor-pointer active:scale-[0.98] transition-transform">
+            <div role="button" onClick={() => kpis && setDetalle('pruebas')}>
             <p className="text-white/50 text-xs flex items-center gap-1.5"><Filter size={14} className="text-cyan-brand" /> Clases de prueba</p>
             {kpis ? (
               <>
@@ -559,12 +579,15 @@ export default function Comercial() {
                 <p className="text-white/70 text-xs mt-2 leading-relaxed">
                   {kpis.pruebas || 0} agendadas<br />→ {kpis.pruebas_vinieron || 0} vinieron<br />→ {kpis.pruebas_compraron || 0} compraron
                 </p>
+                <p className="text-cyan-brand text-xs font-semibold mt-2">Ver quiénes →</p>
               </>
             ) : (
               <p className="text-white/30 text-sm mt-2">…</p>
             )}
+            </div>
           </Tarjeta>
-          <Tarjeta>
+          <Tarjeta className="cursor-pointer active:scale-[0.98] transition-transform">
+            <div role="button" onClick={() => kpis && setDetalle('renovacion')}>
             <p className="text-white/50 text-xs flex items-center gap-1.5"><RefreshCw size={14} className="text-cyan-brand" /> Renovación</p>
             {kpis ? (
               <>
@@ -573,10 +596,12 @@ export default function Comercial() {
                 <p className="text-white/70 text-xs mt-2 leading-relaxed">
                   {kpis.renovaron || 0} de {kpis.vencian || 0} que vencían este mes renovaron
                 </p>
+                <p className="text-cyan-brand text-xs font-semibold mt-2">Ver quiénes →</p>
               </>
             ) : (
               <p className="text-white/30 text-sm mt-2">…</p>
             )}
+            </div>
           </Tarjeta>
         </div>
         <p className="text-white/35 text-[11px] -mt-1">
@@ -864,6 +889,29 @@ export default function Comercial() {
         </div>
       )}
 
+      {detalle && kpis && (
+        <DetalleKpi
+          tipo={detalle}
+          kpis={kpis}
+          hoy={hoy}
+          mesNombre={nombreMes(mes)}
+          usuarios={usuarios}
+          solicitudesPrueba={solicitudesPrueba}
+          vendiendo={vendiendo}
+          onCerrar={() => setDetalle(null)}
+          onContactar={(f, l) => contactar(f, l)}
+          onVender={(s) => {
+            setDetalle(null);
+            venderAPrueba({ s });
+          }}
+          onPago={(u) => {
+            setDetalle(null);
+            setPagando(u);
+          }}
+          onFicha={(u) => navigate(`/usuarios/${u.id}`)}
+        />
+      )}
+
       {agenda && (
         <Agendar
           staff
@@ -900,6 +948,211 @@ export default function Comercial() {
           </div>
         </div>
       )}
+    </div>
+  );
+}
+
+// Buscar cualquier cuenta ya creada (alumnos, exalumnos, registrados sin plan) para venderle o ver su ficha
+function BuscadorCuentas({ texto, setTexto, usuarios, planes, hoy, onPago, onFicha }) {
+  const t = texto
+    .trim()
+    .toLowerCase()
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '');
+  const norm = (x) =>
+    String(x || '')
+      .toLowerCase()
+      .normalize('NFD')
+      .replace(/[\u0300-\u036f]/g, '');
+  const digitosT = t.replace(/\D/g, '');
+  const resultados = t
+    ? usuarios
+        .filter((u) => u.rol === 'usuario' || u.rol === 'comercial')
+        .filter(
+          (u) =>
+            norm(u.nombre).includes(t) ||
+            norm(u.correo).includes(t) ||
+            (digitosT.length >= 4 && String(u.telefono || '').replace(/\D/g, '').includes(digitosT))
+        )
+        .sort((a, b) => (a.nombre || '').localeCompare(b.nombre || ''))
+        .slice(0, 12)
+    : [];
+  return (
+    <div className="mt-3">
+      <div className="flex items-center gap-2 bg-white/[0.04] border border-white/10 rounded-xl px-3">
+        <Search size={16} className="text-white/40 shrink-0" />
+        <input
+          value={texto}
+          onChange={(e) => setTexto(e.target.value)}
+          placeholder="Buscar alumno por nombre, correo o teléfono"
+          className="flex-1 bg-transparent py-2.5 text-white text-sm outline-none placeholder:text-white/35"
+        />
+        {texto && (
+          <button onClick={() => setTexto('')} className="text-white/40" aria-label="Limpiar">
+            <X size={16} />
+          </button>
+        )}
+      </div>
+      {t && (
+        <div className="mt-2 flex flex-col gap-2">
+          {resultados.length === 0 && <p className="text-white/40 text-sm px-1">No encontré a nadie con ese nombre.</p>}
+          {resultados.map((u) => {
+            const plan = u.plan_id ? planes[u.plan_id] : null;
+            const vence = u.fecha_vencimiento;
+            const estado = !plan
+              ? 'Sin plan'
+              : vence && vence < hoy
+              ? `${plan.nombre} · venció el ${fechaCorta(vence)}`
+              : `${plan.nombre}${vence ? ' · vence el ' + fechaCorta(vence) : ''}`;
+            return (
+              <div key={u.id} className="bg-white/[0.04] border border-white/10 rounded-2xl px-3.5 py-3 flex items-center gap-2">
+                <div className="min-w-0 flex-1">
+                  <p className="text-white text-sm font-medium truncate">{u.nombre}</p>
+                  <p className={`text-xs truncate ${!plan || (vence && vence < hoy) ? 'text-orange-300/80' : 'text-white/45'}`}>
+                    {estado}
+                    {u.estado === 'pendiente' ? ' · pendiente' : ''}
+                  </p>
+                </div>
+                <button
+                  onClick={() => onPago(u)}
+                  className="flex items-center gap-1.5 bg-cyan-brand/15 text-cyan-brand font-semibold rounded-lg px-3 py-2 text-xs"
+                >
+                  <CreditCard size={14} /> {plan ? 'Pago' : 'Vender'}
+                </button>
+                <button onClick={() => onFicha(u)} className="bg-white/10 text-white rounded-lg px-3 py-2" aria-label="Ver ficha">
+                  <User size={14} />
+                </button>
+              </div>
+            );
+          })}
+        </div>
+      )}
+    </div>
+  );
+}
+
+// Lista con nombres detrás de los porcentajes: quiénes vinieron / no vinieron a su prueba, y quiénes renovaron o no
+function DetalleKpi({ tipo, kpis, hoy, mesNombre, usuarios, solicitudesPrueba, vendiendo, onCerrar, onContactar, onVender, onPago, onFicha }) {
+  const grupos =
+    tipo === 'pruebas'
+      ? (() => {
+          const g = { no_vino: [], vino: [], compro: [], proxima: [] };
+          for (const x of kpis.lista_pruebas || []) {
+            const s = (solicitudesPrueba || []).find((y) => y.id === x.id) || x;
+            const fila = { ...x, s };
+            if (x.compro) g.compro.push(fila);
+            else if (x.estado === 'asistio') g.vino.push(fila);
+            else if (x.estado === 'no_asistio' || (x.fecha && x.fecha < hoy)) g.no_vino.push(fila);
+            else g.proxima.push(fila);
+          }
+          return [
+            { k: 'no_vino', t: 'No vinieron o sin marcar', d: 'Pregúntales qué pasó y reagenda', filas: g.no_vino },
+            { k: 'vino', t: 'Vinieron y aún no compran', d: 'Ofréceles un plan', filas: g.vino },
+            { k: 'proxima', t: 'Por venir', d: '', filas: g.proxima },
+            { k: 'compro', t: 'Compraron', d: '', filas: g.compro },
+          ];
+        })()
+      : (() => {
+          const lista = kpis.lista_vencian || [];
+          return [
+            { k: 'no_renovo', t: 'No han renovado', d: 'Escríbeles para que vuelvan', filas: lista.filter((x) => !x.renovo) },
+            { k: 'renovo', t: 'Renovaron', d: '', filas: lista.filter((x) => x.renovo) },
+          ];
+        })();
+
+  return (
+    <div className="fixed inset-0 z-[60] bg-black/80 flex items-end sm:items-center justify-center">
+      <div className="bg-[#111] w-full sm:max-w-md max-h-[92vh] overflow-y-auto rounded-t-3xl sm:rounded-3xl border border-white/10">
+        <div className="sticky top-0 bg-[#111] z-10 flex items-center justify-between px-5 pt-4 pb-3 border-b border-white/[0.06]">
+          <div>
+            <p className="text-white font-semibold">{tipo === 'pruebas' ? 'Clases de prueba' : 'Renovaciones'}</p>
+            <p className="text-white/40 text-xs">{mesNombre}</p>
+          </div>
+          <button onClick={onCerrar} className="p-1 text-white/50" aria-label="Cerrar">
+            <X size={20} />
+          </button>
+        </div>
+        <div className="p-5 flex flex-col gap-5">
+          {grupos.map((gr) =>
+            gr.filas.length === 0 ? null : (
+              <div key={gr.k}>
+                <p className="text-white text-sm font-semibold">
+                  {gr.t} <span className="text-cyan-brand">{gr.filas.length}</span>
+                </p>
+                {gr.d && <p className="text-white/40 text-[11px] mb-2">{gr.d}</p>}
+                <div className="flex flex-col gap-2 mt-1">
+                  {gr.filas.map((x) => {
+                    const u = tipo === 'renovacion' ? usuarios.find((y) => String(y.id) === String(x.usuario_id)) : null;
+                    const nombre = x.nombre || u?.nombre || 'Sin nombre';
+                    const tel = numeroWhatsapp(x.telefono || u?.telefono);
+                    const texto =
+                      tipo === 'renovacion'
+                        ? MENSAJES.vencido({ nombre }, { vence: x.vence })
+                        : gr.k === 'no_vino'
+                        ? MENSAJES.no_vino(x)
+                        : gr.k === 'vino'
+                        ? MENSAJES.post_prueba(x)
+                        : MENSAJES.prueba(x);
+                    const sub =
+                      tipo === 'renovacion'
+                        ? `Vencía el ${fechaCorta(x.vence)}`
+                        : `${x.fecha ? fechaCorta(x.fecha) : 'Sin fecha'}${x.hora ? ' · ' + x.hora : ''}${
+                            x.estado === 'no_asistio' ? ' · marcada No vino' : gr.k === 'no_vino' ? ' · sin marcar' : ''
+                          }`;
+                    const mostrarAcciones = !(gr.k === 'compro' || gr.k === 'renovo');
+                    return (
+                      <div key={x.id || x.usuario_id} className="bg-white/[0.04] border border-white/10 rounded-2xl px-3.5 py-3">
+                        <p className="text-white text-sm font-medium truncate">{nombre}</p>
+                        <p className="text-white/45 text-xs">{sub}</p>
+                        {mostrarAcciones && (
+                          <div className="flex gap-2 mt-2.5">
+                            {tel ? (
+                              <a
+                                href={`https://wa.me/${tel}?text=${encodeURIComponent(texto)}`}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                onClick={() => onContactar(tipo === 'renovacion' ? { u } : { s: x.s }, tipo === 'renovacion' ? 'vencido' : gr.k)}
+                                className="flex-1 flex items-center justify-center gap-1.5 bg-[#25D366] text-white font-semibold rounded-lg py-2 text-xs"
+                              >
+                                <MessageCircle size={14} /> WhatsApp
+                              </a>
+                            ) : (
+                              <span className="flex-1 text-center text-white/30 text-xs py-2">Sin teléfono</span>
+                            )}
+                            {tipo === 'pruebas' && gr.k !== 'proxima' && (
+                              <button
+                                onClick={() => onVender(x.s)}
+                                disabled={vendiendo === x.id}
+                                className="flex items-center gap-1.5 bg-cyan-brand text-ink font-semibold rounded-lg px-3 py-2 text-xs disabled:opacity-50"
+                              >
+                                <ShoppingBag size={14} /> Vender plan
+                              </button>
+                            )}
+                            {u && (
+                              <>
+                                <button
+                                  onClick={() => onPago(u)}
+                                  className="flex items-center gap-1.5 bg-cyan-brand/15 text-cyan-brand font-semibold rounded-lg px-3 py-2 text-xs"
+                                >
+                                  <CreditCard size={14} /> Pago
+                                </button>
+                                <button onClick={() => onFicha(u)} className="bg-white/10 text-white rounded-lg px-3 py-2" aria-label="Ver ficha">
+                                  <User size={14} />
+                                </button>
+                              </>
+                            )}
+                          </div>
+                        )}
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+            )
+          )}
+          {grupos.every((g) => g.filas.length === 0) && <p className="text-white/40 text-sm">No hay nadie este mes.</p>}
+        </div>
+      </div>
     </div>
   );
 }
