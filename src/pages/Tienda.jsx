@@ -40,6 +40,9 @@ const fechaLinda = (s) => {
 const fechaCorta = (ts) =>
   new Date(ts).toLocaleDateString('es-CL', { day: 'numeric', month: 'short' });
 const digitos = (s) => String(s || '').replace(/\D/g, '');
+// Los alumnos pagan el precio de alumno si existe (ej: bioimpedancia $10.000 alumnos / $15.000 externos)
+const precioDe = (p) => (p.precio_alumno != null ? p.precio_alumno : p.precio);
+const CUPO_EVALUACION = 2;
 
 const ESTADOS = {
   pendiente: { t: 'Por pagar', c: 'bg-yellow-400/15 text-yellow-200 border-yellow-400/30' },
@@ -74,8 +77,15 @@ function TiendaAlumno() {
   const [pedidos, setPedidos] = useState([]);
   const [abierto, setAbierto] = useState(null);
   const [aviso, setAviso] = useState(null);
+  const [saldoEval, setSaldoEval] = useState(usuarioActual?.evaluaciones_saldo || 0);
 
   async function cargar() {
+    supabase
+      .from('usuarios')
+      .select('evaluaciones_saldo')
+      .eq('id', usuarioActual.id)
+      .maybeSingle()
+      .then(({ data }) => data && setSaldoEval(data.evaluaciones_saldo || 0));
     const [rp, rd] = await Promise.all([
       supabase.from('productos').select('*').eq('activo', true).order('orden').order('nombre'),
       supabase
@@ -111,6 +121,15 @@ function TiendaAlumno() {
         <p className={`text-sm mb-3 ${aviso.ok ? 'text-cyan-brand' : 'text-red-400'}`}>{aviso.mensaje}</p>
       )}
 
+      {saldoEval > 0 && (
+        <div className="mb-4 bg-cyan-brand/10 border border-cyan-brand/30 rounded-2xl px-4 py-3">
+          <p className="text-white text-sm font-semibold">
+            Tienes {saldoEval} {saldoEval === 1 ? 'evaluación incluida' : 'evaluaciones incluidas'} en tu plan 🎁
+          </p>
+          <p className="text-white/55 text-xs mt-0.5">Agéndala abajo sin pagar nada.</p>
+        </div>
+      )}
+
       {productos === null ? (
         <div className="grid grid-cols-2 gap-3">
           {[0, 1, 2, 3].map((i) => (
@@ -137,7 +156,9 @@ function TiendaAlumno() {
                 <Imagen url={p.imagen_url} tipo={p.tipo} className="w-full aspect-square" />
                 <div className="p-3">
                   <p className="text-white text-sm font-medium leading-tight line-clamp-2">{p.nombre}</p>
-                  <p className="text-cyan-brand font-semibold mt-1">{p.precio ? pesos(p.precio) : 'Consultar'}</p>
+                  <p className="text-cyan-brand font-semibold mt-1">
+                    {p.servicio_vitrina && saldoEval > 0 ? 'Incluida en tu plan' : precioDe(p) ? pesos(precioDe(p)) : 'Consultar'}
+                  </p>
                   <p className="text-white/40 text-[11px] mt-0.5">
                     {agotado
                       ? 'Agotado'
@@ -179,6 +200,16 @@ function TiendaAlumno() {
                     {estadoTexto(p)}
                   </span>
                 </div>
+                {p.canje && p.estado === 'pagado' && (
+                  <div className="flex items-center justify-between mt-2">
+                    <p className="text-cyan-brand/80 text-[11px]">Incluida en tu plan 🎁</p>
+                    {p.fecha && p.fecha >= iso(new Date()) && (
+                      <button onClick={() => cancelar(p)} className="text-red-300/80 text-[11px] font-semibold">
+                        Cancelar
+                      </button>
+                    )}
+                  </div>
+                )}
                 {p.estado === 'pendiente' && (
                   <div className="flex items-center justify-between mt-2">
                     <p className="text-white/40 text-[11px]">Paga en el gimnasio o por transferencia.</p>
@@ -196,6 +227,7 @@ function TiendaAlumno() {
       {abierto && (
         <DetalleProducto
           producto={abierto}
+          saldoEval={saldoEval}
           onCerrar={() => setAbierto(null)}
           onListo={(r) => {
             setAviso(null);
@@ -208,8 +240,20 @@ function TiendaAlumno() {
   );
 }
 
-function DetalleProducto({ producto: p, onCerrar, onListo }) {
+function DetalleProducto({ producto: p, saldoEval = 0, onCerrar, onListo }) {
   const { horarios, infoGimnasio } = useAuth();
+  const esEvaluacion = !!p.servicio_vitrina;
+  const [usarIncluida, setUsarIncluida] = useState(esEvaluacion && saldoEval > 0);
+  // Evaluaciones: misma agenda que la página pública (horarios ya tomados no se muestran)
+  const [evalOcup, setEvalOcup] = useState({});
+  useEffect(() => {
+    if (!esEvaluacion) return;
+    supabase.rpc('vitrina_publica').then(({ data }) => {
+      const m = {};
+      for (const o of data?.eval_ocupados || []) m[`${o.fecha}_${String(o.hora).slice(0, 5)}`] = o.n;
+      setEvalOcup(m);
+    });
+  }, [esEvaluacion]);
   const [variante, setVariante] = useState(p.variantes?.length === 1 ? p.variantes[0] : '');
   const [cantidad, setCantidad] = useState(1);
   const [fecha, setFecha] = useState(null);
@@ -234,12 +278,13 @@ function DetalleProducto({ producto: p, onCerrar, onListo }) {
             .filter((h) => h.tipo !== 'hiit' && (h.fecha_unica ? h.fecha_unica === f : h.dia === DIAS[d.getDay()]))
             .map((h) => h.hora.slice(0, 5))
             .filter((hh) => new Date(`${f}T${hh}:00`).getTime() - ahora > 2 * 3600 * 1000)
+            .filter((hh) => !esEvaluacion || (evalOcup[`${f}_${hh}`] || 0) < CUPO_EVALUACION)
         ),
       ].sort();
       if (horas.length) lista.push({ fecha: f, horas });
     }
     return lista;
-  }, [p, horarios]);
+  }, [p, horarios, esEvaluacion, evalOcup]);
   const dia = dias.find((d) => d.fecha === fecha) || dias[0];
 
   useEffect(() => {
@@ -250,21 +295,23 @@ function DetalleProducto({ producto: p, onCerrar, onListo }) {
     };
   }, []);
 
-  const total = (p.precio || 0) * (p.agendable ? 1 : cantidad);
+  const total = usarIncluida ? 0 : (precioDe(p) || 0) * (p.agendable ? 1 : cantidad);
   const maximo = Math.min(20, p.stock ?? 20);
   const falta = p.variantes?.length && !variante ? 'Elige una opción' : p.agendable && !hora ? 'Elige día y hora' : null;
 
   async function pedir() {
     setEnviando(true);
     setError(null);
-    const { data, error: e } = await supabase.rpc('pedir_producto', {
-      p_producto: p.id,
-      p_cantidad: cantidad,
-      p_variante: variante || null,
-      p_fecha: p.agendable ? dia?.fecha : null,
-      p_hora: p.agendable ? hora : null,
-      p_nota: nota,
-    });
+    const { data, error: e } = usarIncluida
+      ? await supabase.rpc('canjear_evaluacion', { p_producto: p.id, p_fecha: dia?.fecha, p_hora: hora, p_nota: nota })
+      : await supabase.rpc('pedir_producto', {
+          p_producto: p.id,
+          p_cantidad: cantidad,
+          p_variante: variante || null,
+          p_fecha: p.agendable ? dia?.fecha : null,
+          p_hora: p.agendable ? hora : null,
+          p_nota: nota,
+        });
     setEnviando(false);
     if (e || !data?.ok) return setError(data?.mensaje || e?.message || 'No se pudo enviar el pedido.');
     setHecho(data.pedido);
@@ -306,11 +353,13 @@ function DetalleProducto({ producto: p, onCerrar, onListo }) {
                   {fechaLinda(hecho.fecha)} · {hecho.hora} hrs
                 </p>
               )}
-              <p className="text-white font-semibold mt-1">{pesos(hecho.total)}</p>
-              <p className="text-white/50 text-xs mt-3">
-                Paga en el gimnasio o por transferencia. Cuando registremos tu pago te llegará un aviso.
-              </p>
-              {numero && (
+              <p className="text-white font-semibold mt-1">{hecho.canje ? 'Incluida en tu plan 🎁' : pesos(hecho.total)}</p>
+              {!hecho.canje && (
+                <p className="text-white/50 text-xs mt-3">
+                  Paga en el gimnasio o por transferencia. Cuando registremos tu pago te llegará un aviso.
+                </p>
+              )}
+              {numero && !hecho.canje && (
                 <a
                   href={`https://wa.me/${numero}?text=${encodeURIComponent(
                     `Hola! Hice un pedido en la app: ${p.nombre}${hecho.variante ? ` (${hecho.variante})` : ''}${
@@ -331,7 +380,26 @@ function DetalleProducto({ producto: p, onCerrar, onListo }) {
           ) : (
             <>
               <p className="text-white text-xl font-semibold leading-tight">{p.nombre}</p>
-              <p className="text-cyan-brand text-lg font-semibold mt-1">{p.precio ? pesos(p.precio) : 'Consultar precio'}</p>
+              <p className="text-cyan-brand text-lg font-semibold mt-1">
+                {precioDe(p) ? pesos(precioDe(p)) : 'Consultar precio'}
+                {p.precio_alumno != null && p.precio > p.precio_alumno && (
+                  <span className="text-white/35 text-sm font-normal line-through ml-2">{pesos(p.precio)}</span>
+                )}
+              </p>
+              {p.precio_alumno != null && p.precio > p.precio_alumno && (
+                <p className="text-white/45 text-xs">Precio especial para alumnos</p>
+              )}
+              {esEvaluacion && saldoEval > 0 && (
+                <label className="mt-3 flex items-center gap-2.5 bg-cyan-brand/10 border border-cyan-brand/30 rounded-xl px-3 py-2.5 text-sm text-white">
+                  <input type="checkbox" checked={usarIncluida} onChange={(e) => setUsarIncluida(e.target.checked)} />
+                  <span>
+                    Usar mi evaluación incluida en el plan
+                    <span className="block text-white/50 text-xs">
+                      Te {saldoEval === 1 ? 'queda 1' : `quedan ${saldoEval}`}
+                    </span>
+                  </span>
+                </label>
+              )}
               {p.descripcion && <p className="text-white/60 text-sm mt-2 whitespace-pre-line">{p.descripcion}</p>}
 
               {p.variantes?.length > 0 && (
@@ -437,11 +505,13 @@ function DetalleProducto({ producto: p, onCerrar, onListo }) {
               >
                 {enviando
                   ? 'Enviando…'
-                  : falta || `${p.agendable ? 'Agendar' : 'Pedir'}${total ? ` · ${pesos(total)}` : ''}`}
+                  : falta || `${p.agendable ? 'Agendar' : 'Pedir'}${total ? ` · ${pesos(total)}` : usarIncluida ? ' · incluida en tu plan' : ''}`}
               </button>
-              <p className="text-white/35 text-[11px] text-center mt-2">
-                El pago se coordina en el gimnasio o por transferencia.
-              </p>
+              {!usarIncluida && (
+                <p className="text-white/35 text-[11px] text-center mt-2">
+                  El pago se coordina en el gimnasio o por transferencia.
+                </p>
+              )}
             </>
           )}
         </div>
@@ -689,6 +759,7 @@ const VACIO = {
   nombre: '',
   descripcion: '',
   precio: '',
+  precio_alumno: '',
   tipo: 'producto',
   agendable: false,
   variantes: '',
@@ -720,6 +791,7 @@ function ProductosAdmin() {
         ? {
             ...p,
             precio: String(p.precio ?? ''),
+            precio_alumno: p.precio_alumno == null ? '' : String(p.precio_alumno),
             stock: p.stock === null ? '' : String(p.stock),
             variantes: (p.variantes || []).join(', '),
           }
@@ -748,6 +820,7 @@ function ProductosAdmin() {
       nombre: f.nombre.trim(),
       descripcion: f.descripcion?.trim() || null,
       precio: Number(f.precio) || 0,
+      precio_alumno: f.precio_alumno === '' || f.precio_alumno == null ? null : Math.max(0, Number(f.precio_alumno) || 0),
       tipo: f.tipo,
       agendable: f.tipo === 'servicio' && !!f.agendable,
       variantes: String(f.variantes || '')
@@ -827,13 +900,24 @@ function ProductosAdmin() {
         />
         <div className="flex gap-2">
           <label className="flex-1">
-            <span className="text-white/45 text-xs">Precio ($)</span>
+            <span className="text-white/45 text-xs">{editando.servicio_vitrina ? 'Precio externos ($)' : 'Precio ($)'}</span>
             <input
               className={input}
               type="number"
               min="0"
               value={editando.precio}
               onChange={(e) => setEditando({ ...editando, precio: e.target.value })}
+            />
+          </label>
+          <label className="flex-1">
+            <span className="text-white/45 text-xs">Precio alumnos (opcional)</span>
+            <input
+              className={input}
+              type="number"
+              min="0"
+              placeholder="Igual"
+              value={editando.precio_alumno ?? ''}
+              onChange={(e) => setEditando({ ...editando, precio_alumno: e.target.value })}
             />
           </label>
           {editando.tipo === 'producto' && (

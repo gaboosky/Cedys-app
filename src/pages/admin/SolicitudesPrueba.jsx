@@ -52,6 +52,11 @@ const ESTADOS = [
     clase: 'bg-orange-400/10 text-orange-200 border-orange-400/30',
   },
   {
+    valor: 'por_pagar',
+    etiqueta: 'Esperando pago',
+    clase: 'bg-yellow-400/15 text-yellow-200 border-yellow-400/40',
+  },
+  {
     valor: 'descartada',
     etiqueta: 'Descartada',
     clase: 'bg-white/[0.03] text-white/40 border-white/10',
@@ -516,8 +521,45 @@ export default function SolicitudesPrueba() {
                     </p>
                   )}
                   <p className="text-white/40 text-[11px] flex items-center gap-1 mt-0.5">
-                    <Clock size={11} /> Pedida el {fechaHora(s.creado_en)}
+                    <Clock size={11} /> {s.agendado_por ? 'Agendada' : 'Pedida'} el {fechaHora(s.creado_en)}
                   </p>
+                  {/* Quién la agendó: el equipo desde la app o la persona desde la página */}
+                  <div className="flex flex-wrap gap-1.5 mt-1.5">
+                    <span
+                      className={`text-[10px] font-semibold rounded-full px-2 py-0.5 border ${
+                        s.agendado_por
+                          ? 'bg-purple-400/10 text-purple-200 border-purple-400/30'
+                          : 'bg-white/[0.04] text-white/55 border-white/10'
+                      }`}
+                    >
+                      {s.agendado_por
+                        ? `Agendada por ${
+                            (usuarios.find((u) => String(u.id) === String(s.agendado_por))?.nombre || 'el equipo').split(' ')[0]
+                          }`
+                        : 'Desde la página'}
+                    </span>
+                    {s.estado === 'por_pagar' && (
+                      <span className="text-[10px] font-semibold rounded-full px-2 py-0.5 border bg-yellow-400/15 text-yellow-200 border-yellow-400/40">
+                        Esperando pago en línea
+                      </span>
+                    )}
+                    {s.pago_estado === 'pagado' && (
+                      <span className="text-[10px] font-semibold rounded-full px-2 py-0.5 border bg-cyan-brand/15 text-cyan-brand border-cyan-brand/40">
+                        Pagada {s.pago_referencia ? 'en línea' : ''} · ${Number(s.pago_monto || 0).toLocaleString('es-CL')}
+                      </span>
+                    )}
+                    {s.pago_estado === 'por_cobrar' && s.estado !== 'descartada' && (
+                      <button
+                        onClick={() => {
+                          if (window.confirm(`¿${s.nombre} ya pagó los $${Number(s.pago_monto || 0).toLocaleString('es-CL')}?`))
+                            actualizarSolicitudPrueba(s.id, { pago_estado: 'pagado' });
+                        }}
+                        className="text-[10px] font-semibold rounded-full px-2 py-0.5 border bg-orange-400/10 text-orange-200 border-orange-400/30"
+                      >
+                        Por cobrar ${Number(s.pago_monto || 0).toLocaleString('es-CL')} · Marcar pagada
+                      </button>
+                    )}
+                  </div>
                   <div className="flex flex-col gap-0.5 mt-2 text-xs">
                     <p className="text-white/70 flex items-center gap-1.5">
                       <Phone size={12} className="text-white/35" /> {s.telefono}

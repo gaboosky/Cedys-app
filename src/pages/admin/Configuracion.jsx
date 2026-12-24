@@ -423,6 +423,7 @@ export default function Configuracion() {
     logoUrl,
     actualizarLogo,
     horasAnticipacion,
+    horasReserva,
     diasRenovacion,
     actualizarPoliticas,
   } = useAuth();
@@ -430,6 +431,7 @@ export default function Configuracion() {
   const [editandoPoliticas, setEditandoPoliticas] = useState(false);
   const [formPoliticas, setFormPoliticas] = useState({
     horas_anticipacion: horasAnticipacion,
+    horas_reserva: horasReserva,
     dias_renovacion: diasRenovacion,
   });
   const [guardando, setGuardando] = useState(false);
@@ -454,6 +456,7 @@ export default function Configuracion() {
   function abrirEdicionPoliticas() {
     setFormPoliticas({
       horas_anticipacion: horasAnticipacion,
+      horas_reserva: horasReserva,
       dias_renovacion: diasRenovacion,
     });
     setEditandoPoliticas(true);
@@ -462,7 +465,8 @@ export default function Configuracion() {
   async function guardarPoliticas() {
     setGuardando(true);
     await actualizarPoliticas({
-      horas_anticipacion: Number(formPoliticas.horas_anticipacion),
+      horas_anticipacion: Math.max(0, Number(formPoliticas.horas_anticipacion) || 0),
+      horas_reserva: Math.max(0, Number(formPoliticas.horas_reserva) || 0),
       dias_renovacion: Number(formPoliticas.dias_renovacion),
     });
     setGuardando(false);
@@ -524,7 +528,32 @@ export default function Configuracion() {
           <div className="flex flex-col gap-4">
             <div>
               <label className="text-white text-sm mb-1 block">
-                Tiempo mínimo para reservar o cancelar
+                Tiempo mínimo para tomar una clase
+              </label>
+              <div className="flex items-center gap-2">
+                <input
+                  type="number"
+                  min="0"
+                  value={formPoliticas.horas_reserva}
+                  onChange={(e) =>
+                    setFormPoliticas({
+                      ...formPoliticas,
+                      horas_reserva: e.target.value,
+                    })
+                  }
+                  className="w-20 bg-black/30 border border-white/10 rounded-lg px-3 py-2 text-white text-sm"
+                />
+                <span className="text-white/40 text-sm">
+                  horas antes de la clase
+                </span>
+              </div>
+              <p className="text-white/30 text-xs mt-1">
+                Después de eso ya no se puede reservar (pueden pedir hora fuera de plazo).
+              </p>
+            </div>
+            <div>
+              <label className="text-white text-sm mb-1 block">
+                Tiempo mínimo para cancelar sin perder la clase
               </label>
               <div className="flex items-center gap-2">
                 <input
@@ -588,11 +617,13 @@ export default function Configuracion() {
         ) : (
           <div className="flex flex-col gap-3">
             <div>
-              <p className="text-white text-sm">
-                Tiempo mínimo para reservar o cancelar
-              </p>
+              <p className="text-white text-sm">Tiempo mínimo para tomar una clase</p>
+              <p className="text-white/40 text-xs">{horasReserva} horas antes de la clase</p>
+            </div>
+            <div>
+              <p className="text-white text-sm">Tiempo mínimo para cancelar sin perder la clase</p>
               <p className="text-white/40 text-xs">
-                {horasAnticipacion} horas antes de la clase
+                {horasAnticipacion} horas antes de la clase (si cancela después, la clase se descuenta)
               </p>
             </div>
             <div>

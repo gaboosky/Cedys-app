@@ -51,6 +51,8 @@ function leerRef() {
   }
 }
 
+const CUPO_EVALUACION = 2;
+
 // Fechas y horarios disponibles para un servicio
 function opcionesDe(servicio, datos, horasMinimas = HORAS_MINIMAS) {
   if (!servicio || !datos) return [];
@@ -58,6 +60,9 @@ function opcionesDe(servicio, datos, horasMinimas = HORAS_MINIMAS) {
   const ocup = {};
   for (const o of datos.ocupados || []) ocup[`${o.horario_id}_${o.fecha}`] = o.n;
   const cancel = new Set((datos.cancelados || []).map((c) => `${c.horario_id}_${c.fecha}`));
+  // Evaluaciones: una sola agenda con la tienda (máximo 2 por horario)
+  const evalOcup = {};
+  for (const o of datos.eval_ocupados || []) evalOcup[`${o.fecha}_${String(o.hora).slice(0, 5)}`] = o.n;
   const esHiit = servicio.tipo === 'hiit';
   const dias = [];
   const hoy = new Date();
@@ -78,7 +83,7 @@ function opcionesDe(servicio, datos, horasMinimas = HORAS_MINIMAS) {
       .map((h) => {
         const libres =
           servicio.tipo === 'evaluacion'
-            ? null
+            ? Math.max(0, CUPO_EVALUACION - (evalOcup[`${f}_${String(h.hora).slice(0, 5)}`] || 0))
             : Math.max(0, (h.cupo_max || 0) - (ocup[`${h.id}_${f}`] || 0));
         return { ...h, fecha: f, libres };
       })
@@ -117,6 +122,13 @@ export default function Vitrina({ conSesion = false }) {
   const [agendando, setAgendando] = useState(null); // servicio elegido (abre la ventana)
   const [tabPlanes, setTabPlanes] = useState('normal');
   const [ref] = useState(leerRef);
+  const [vueltaPago, setVueltaPago] = useState(() => {
+    try {
+      return new URLSearchParams(window.location.search).get('pago') || null;
+    } catch (e) {
+      return null;
+    }
+  });
 
   useEffect(() => {
     let vivo = true;
@@ -175,6 +187,26 @@ export default function Vitrina({ conSesion = false }) {
 
   return (
     <div className="min-h-screen bg-ink text-white pb-28">
+      {vueltaPago && (
+        <div className="fixed top-3 left-3 right-3 z-[80] flex justify-center">
+          <div
+            className={`max-w-md w-full rounded-2xl px-4 py-3 shadow-lg flex items-start gap-3 ${
+              vueltaPago === 'ok' ? 'bg-cyan-brand text-ink' : vueltaPago === 'pendiente' ? 'bg-yellow-300 text-ink' : 'bg-red-500 text-white'
+            }`}
+          >
+            <p className="text-sm font-medium flex-1">
+              {vueltaPago === 'ok'
+                ? '¡Pago recibido! Tu evaluación quedó agendada. Te escribiremos por WhatsApp para confirmar.'
+                : vueltaPago === 'pendiente'
+                ? 'Tu pago está en proceso. Apenas Mercado Pago lo confirme, tu evaluación queda agendada.'
+                : 'El pago no se completó. Puedes intentarlo de nuevo o escribirnos por WhatsApp.'}
+            </p>
+            <button onClick={() => setVueltaPago(null)} aria-label="Cerrar" className="opacity-70">
+              <X size={18} />
+            </button>
+          </div>
+        </div>
+      )}
       {/* Barra superior */}
       <header className="sticky top-0 z-30 bg-ink/85 backdrop-blur border-b border-white/[0.06]">
         <div className="max-w-3xl mx-auto px-4 h-14 flex items-center justify-between">
@@ -535,6 +567,21 @@ export function Agendar({ servicioInicial, servicios, datos, gim, referido, onCe
       setMensaje(data?.mensaje || 'No se pudo agendar. Intenta de nuevo o escríbenos por WhatsApp.');
       return;
     }
+    if (data.requiere_pago) {
+      // Evaluación pagada: se reserva 30 minutos y se va a pagar a Mercado Pago
+      setEnviando(true);
+      const { data: pago, error: errorPago } = await supabase.functions.invoke('pagar-evaluacion', { body: { id: data.id } });
+      setEnviando(false);
+      if (errorPago || !pago?.ok || !pago?.url) {
+        setMensaje(
+          (pago?.error || 'No pudimos abrir el pago en línea.') +
+            ' Escríbenos por WhatsApp y te ayudamos a completar tu reserva.'
+        );
+        return;
+      }
+      window.location.href = pago.url;
+      return;
+    }
     if (staff) {
       // La comercial agenda por otra persona: se cierra y avisa
       onAgendado?.({ ...data, nombre: form.nombre, telefono: form.telefono, slot, servicio });
@@ -758,7 +805,15 @@ export function Agendar({ servicioInicial, servicios, datos, gim, referido, onCe
                 disabled={enviando}
                 className="w-full bg-cyan-brand text-ink font-semibold rounded-xl py-3 disabled:opacity-50"
               >
-                {enviando ? 'Agendando…' : staff ? 'Agendar clase de prueba' : 'Confirmar mi hora'}
+                {enviando
+                  ? 'Agendando…'
+                  : staff
+                  ? servicio.tipo === 'evaluacion'
+                    ? 'Agendar evaluación'
+                    : 'Agendar clase de prueba'
+                  : servicio.tipo === 'evaluacion' && Number(servicio.precio) > 0 && datos?.gimnasio?.pago_online
+                  ? `Ir a pagar ${pesos(servicio.precio)}`
+                  : 'Confirmar mi hora'}
               </button>
             </form>
           )}
@@ -774,6 +829,11 @@ export function Agendar({ servicioInicial, servicios, datos, gim, referido, onCe
                 {fechaLinda(slot.fecha)} · {slot.hora} hrs
               </p>
               {gim.direccion && <p className="text-white/45 text-xs mt-1">{gim.direccion}</p>}
+              {Number(resultado.monto) > 0 && (
+                <p className="text-white/80 text-sm mt-3">
+                  Valor: <span className="font-semibold">{pesos(resultado.monto)}</span> · se paga en el gimnasio
+                </p>
+              )}
               <p className="text-white/50 text-xs mt-3">
                 Te escribiremos por WhatsApp para confirmar. Llega 5 minutos antes con ropa cómoda y
                 agua.

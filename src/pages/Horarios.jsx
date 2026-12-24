@@ -62,6 +62,7 @@ export default function Horarios() {
     sesionesRestantes,
     horarioEstaCancelado,
     horasAnticipacion,
+    horasReserva,
     solicitudFueraPlazoDe,
     motivoNoPuedeReservar,
     coachDeClase,
@@ -124,7 +125,7 @@ export default function Horarios() {
     const cerradaPorTiempo = reservaBloqueada(
       dia.key,
       h.hora,
-      horasAnticipacion
+      horasReserva
     );
     // Clase de hoy que ya cerró reservas pero aún no empieza: se puede pedir hora fuera de plazo.
     const fueraDePlazo =

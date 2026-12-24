@@ -68,7 +68,8 @@ export function AuthProvider({ children }) {
   const [iniciando, setIniciando] = useState(true);
   const [logoUrl, setLogoUrl] = useState(null);
   const [vistaComo, setVistaComo] = useState(null);
-  const [horasAnticipacion, setHorasAnticipacion] = useState(4);
+  const [horasAnticipacion, setHorasAnticipacion] = useState(4); // plazo para cancelar sin perder la clase
+  const [horasReserva, setHorasReserva] = useState(4); // plazo para tomar una clase
   const [diasRenovacion, setDiasRenovacion] = useState(30);
   // Tarjetas de "Indicadores clave" (Finanzas) que el admin decidió esconder
   const [kpisOcultos, setKpisOcultos] = useState([]);
@@ -441,6 +442,7 @@ export function AuthProvider({ children }) {
     if (resConfigApp.data) {
       setLogoUrl(resConfigApp.data.logo_url);
       setHorasAnticipacion(resConfigApp.data.horas_anticipacion ?? 4);
+      setHorasReserva(resConfigApp.data.horas_reserva ?? resConfigApp.data.horas_anticipacion ?? 4);
       setDiasRenovacion(resConfigApp.data.dias_renovacion ?? 30);
       setKpisOcultos(resConfigApp.data.kpis_ocultos || []);
       setHiitConfig({
@@ -765,6 +767,7 @@ export function AuthProvider({ children }) {
     await supabase.from('configuracion_app').update(datos).eq('id', 'global');
     if (datos.horas_anticipacion !== undefined)
       setHorasAnticipacion(datos.horas_anticipacion);
+    if (datos.horas_reserva !== undefined) setHorasReserva(datos.horas_reserva);
     if (datos.dias_renovacion !== undefined)
       setDiasRenovacion(datos.dias_renovacion);
   }
@@ -1077,10 +1080,10 @@ export function AuthProvider({ children }) {
     const motivo = motivoNoPuedeReservar(usuarioActual, horarioId, fecha);
     if (motivo) return { ok: false, mensaje: motivo };
 
-    if (reservaBloqueada(fecha, horario.hora, horasAnticipacion)) {
+    if (reservaBloqueada(fecha, horario.hora, horasReserva)) {
       return {
         ok: false,
-        mensaje: `Ya no puedes reservar este horario (falta menos de ${horasAnticipacion} horas para que empiece).`,
+        mensaje: `Ya no puedes reservar este horario (falta menos de ${horasReserva} horas para que empiece).`,
       };
     }
 
@@ -1186,7 +1189,7 @@ export function AuthProvider({ children }) {
         detalle.push({ fecha, ok: false, motivo });
         continue;
       }
-      if (reservaBloqueada(fecha, horario.hora, horasAnticipacion)) {
+      if (reservaBloqueada(fecha, horario.hora, horasReserva)) {
         detalle.push({ fecha, ok: false, motivo: 'Ya cerraron las reservas' });
         continue;
       }
@@ -3756,6 +3759,15 @@ export function AuthProvider({ children }) {
 
   // Crea la ficha de alguien que hizo su clase de prueba (sin cuenta aún), para poder venderle un plan.
   // Si después se registra con el mismo correo, su cuenta se enlaza sola a esta ficha.
+  // Evaluaciones de bioimpedancia de regalo que le quedan al alumno (corrección manual del admin)
+  async function ajustarEvaluaciones(usuarioId, cantidad) {
+    const n = Math.max(0, Math.min(50, Number(cantidad) || 0));
+    const { error } = await supabase.from('usuarios').update({ evaluaciones_saldo: n }).eq('id', usuarioId);
+    if (error) return { ok: false, mensaje: 'No se pudo guardar: ' + error.message };
+    setUsuarios((prev) => prev.map((u) => (u.id === usuarioId ? { ...u, evaluaciones_saldo: n } : u)));
+    return { ok: true };
+  }
+
   async function crearFichaDesdePrueba(s) {
     const correo = (s.correo || '').trim().toLowerCase() || null;
     const { data, error } = await supabase
@@ -4483,6 +4495,7 @@ export function AuthProvider({ children }) {
         confirmarRenovacion,
         crearUsuario,
         crearFichaDesdePrueba,
+        ajustarEvaluaciones,
         crearUsuarioConPassword,
         crearCoachConPassword,
         crearClase,
@@ -4529,6 +4542,7 @@ export function AuthProvider({ children }) {
         rolEfectivo,
         cambiarVista,
         horasAnticipacion,
+        horasReserva,
         diasRenovacion,
         infoGimnasio,
         actualizarInfoGimnasio,

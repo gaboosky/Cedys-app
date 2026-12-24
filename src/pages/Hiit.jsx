@@ -142,7 +142,7 @@ export default function Hiit() {
 
 // ============================ ALUMNO ================================
 function HiitAlumno() {
-  const { usuarioActual, saldoHiitDe, reservarHiit, cancelarHiit, hiitConfig, planesHiit = [], infoGimnasio, horasAnticipacion } =
+  const { usuarioActual, saldoHiitDe, reservarHiit, cancelarHiit, hiitConfig, planesHiit = [], infoGimnasio, horasAnticipacion, horasReserva } =
     useAuth();
   const clases = useClasesHiit();
   const [aviso, mostrar, cerrar] = useAviso();
@@ -318,7 +318,7 @@ function HiitAlumno() {
                 const ocupados = c.inscritos.length + (c.pruebas || 0);
                 const llena = ocupados >= c.h.cupo_max;
                 const mia = c.inscritos.some((r) => r.usuario_id === usuarioActual?.id);
-                const cerrada = reservaBloqueada(c.fecha, c.h.hora, horasAnticipacion);
+                const cerrada = reservaBloqueada(c.fecha, c.h.hora, horasReserva);
                 return (
                   <div key={clave} className="bg-white/[0.04] border border-white/10 rounded-2xl p-3.5 flex items-center gap-3">
                     <div className="flex-1 min-w-0">

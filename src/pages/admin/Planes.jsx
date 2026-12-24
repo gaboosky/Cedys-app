@@ -45,6 +45,7 @@ export default function Planes() {
       valor_neto: plan.valor_neto,
       valor_con_iva: plan.valor_con_iva,
       duracion_dias: plan.duracion_dias ?? 30,
+      evaluaciones_incluidas: plan.evaluaciones_incluidas ?? 0,
     });
     setMostrarNuevo(false);
   }
@@ -58,6 +59,7 @@ export default function Planes() {
       valor_con_iva: Number(form.valor_con_iva),
       duracion_dias:
         form.duracion_dias === '' ? 30 : Number(form.duracion_dias),
+      evaluaciones_incluidas: Math.max(0, Number(form.evaluaciones_incluidas) || 0),
     });
     setEditando(null);
   }
@@ -180,6 +182,20 @@ export default function Planes() {
             className="bg-black/30 border border-white/10 rounded-lg px-3 py-2 text-white text-sm"
             placeholder="Duración en días (ej: 30, 90, 180, 365)"
           />
+          <label className="flex items-center justify-between gap-3 bg-black/30 border border-white/10 rounded-lg px-3 py-2">
+            <span className="text-white/70 text-sm">
+              Evaluaciones de bioimpedancia de regalo
+              <span className="block text-white/40 text-[11px]">Se suman al alumno cada vez que paga este plan</span>
+            </span>
+            <input
+              type="number"
+              min="0"
+              max="12"
+              value={form.evaluaciones_incluidas ?? 0}
+              onChange={(e) => setForm({ ...form, evaluaciones_incluidas: e.target.value })}
+              className="w-16 bg-black/40 border border-white/10 rounded-lg px-2 py-1.5 text-white text-sm text-center"
+            />
+          </label>
           <div className="flex gap-2">
             <button
               onClick={() => guardar(p.id)}
@@ -221,6 +237,12 @@ export default function Planes() {
               <p className="text-white/35 text-xs mt-1">
                 Neto ${(p.valor_neto || 0).toLocaleString('es-CL')}
               </p>
+              {p.evaluaciones_incluidas > 0 && (
+                <p className="text-cyan-brand/80 text-xs mt-1">
+                  🎁 Incluye {p.evaluaciones_incluidas}{' '}
+                  {p.evaluaciones_incluidas === 1 ? 'evaluación' : 'evaluaciones'} de bioimpedancia
+                </p>
+              )}
             </div>
             {eliminando === p.id ? (
               <div className="flex items-center gap-2 shrink-0">

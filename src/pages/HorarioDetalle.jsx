@@ -46,6 +46,7 @@ export default function HorarioDetalle() {
     horarioEstaCancelado,
     mensajeCancelacionDe,
     horasAnticipacion,
+    horasReserva,
     estaEnListaEspera,
     anotarseListaEspera,
     quitarseListaEspera,
@@ -102,7 +103,7 @@ export default function HorarioDetalle() {
   const cancelada = horarioEstaCancelado(horarioId, fecha);
   const mensajeCancelacion = mensajeCancelacionDe(horarioId, fecha);
   const bloqueada =
-    reservaBloqueada(fecha, horario.hora, horasAnticipacion) || cancelada;
+    reservaBloqueada(fecha, horario.hora, horasReserva) || cancelada;
   const enListaEspera = estaEnListaEspera(horarioId, fecha);
   const totalEnEspera = listaEsperaDe(horarioId, fecha).length;
 
@@ -321,7 +322,7 @@ export default function HorarioDetalle() {
           <div className="flex flex-col gap-2">
             <p className="text-white/40 text-xs text-center">
               Las reservas para esta clase ya cerraron (faltan menos de{' '}
-              {horasAnticipacion} horas), pero puedes pedirle al administrador
+              {horasReserva} horas), pero puedes pedirle al administrador
               que te deje entrar.
             </p>
             <button
@@ -336,7 +337,7 @@ export default function HorarioDetalle() {
         ) : (
           <div className="w-full text-center bg-white/5 border border-white/10 text-white/40 rounded-2xl py-4 text-sm">
             Ya no se puede reservar este horario (falta menos de{' '}
-            {horasAnticipacion} horas para que empiece)
+            {horasReserva} horas para que empiece)
           </div>
         )
       ) : lleno ? (

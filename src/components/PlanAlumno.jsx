@@ -63,7 +63,7 @@ function Contador({ label, valor, onCambiar }) {
 }
 
 export default function PlanAlumno({ usuario }) {
-  const { planes, diasRenovacion, horarios, usuarioActual, ajustarSesiones } = useAuth();
+  const { planes, diasRenovacion, horarios, usuarioActual, ajustarSesiones, ajustarEvaluaciones } = useAuth();
   const esAdmin = usuarioActual?.rol === 'head_coach';
   const plan = usuario.plan_id ? planes[usuario.plan_id] : null;
   const inicio = usuario.fecha_ultima_renovacion || null;
@@ -148,9 +148,36 @@ export default function PlanAlumno({ usuario }) {
 
   const vencido = diasRestantes !== null && diasRestantes <= 0;
   const pct = total ? Math.min(100, Math.round((usadas / total) * 100)) : 0;
+  const evals = usuario.evaluaciones_saldo || 0;
 
   return (
     <div className="bg-white/[0.04] border border-white/10 rounded-2xl p-4 mb-4">
+      {(evals > 0 || esAdmin) && (
+        <div className="flex items-center justify-between gap-2 bg-cyan-brand/[0.07] border border-cyan-brand/20 rounded-xl px-3 py-2 mb-3">
+          <p className="text-white/80 text-xs">
+            🎁 Evaluaciones de bioimpedancia de regalo: <span className="text-white font-semibold">{evals}</span>
+          </p>
+          {esAdmin && (
+            <div className="flex items-center gap-1.5">
+              <button
+                onClick={() => ajustarEvaluaciones(usuario.id, evals - 1)}
+                disabled={evals <= 0}
+                className="w-7 h-7 rounded-lg bg-white/10 text-white text-sm disabled:opacity-30"
+                aria-label="Quitar una evaluación"
+              >
+                −
+              </button>
+              <button
+                onClick={() => ajustarEvaluaciones(usuario.id, evals + 1)}
+                className="w-7 h-7 rounded-lg bg-white/10 text-white text-sm"
+                aria-label="Agregar una evaluación"
+              >
+                +
+              </button>
+            </div>
+          )}
+        </div>
+      )}
       <div className="flex items-start justify-between gap-3 mb-3">
         <div>
           <p className="text-white/40 text-xs uppercase tracking-wide flex items-center gap-1.5">
